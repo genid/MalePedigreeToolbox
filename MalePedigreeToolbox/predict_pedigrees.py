@@ -58,6 +58,7 @@ def main(
     outdir = Path(name_space.outdir)
     min_distance = name_space.min_dist
     expected_nr_of_clusters = name_space.clusters
+    newick = name_space.newick
 
     with open(input_file) as f:
         lines = f.readlines()
@@ -75,7 +76,7 @@ def main(
 
         # write the dendrogram
         LOG.debug(f"Writing dendogram for {pedigree_name}")
-        draw_dendrogram(dist_mat, colnames, pedigree_dir, pedigree_name, expected_nr_of_clusters)
+        draw_dendrogram(dist_mat, colnames, pedigree_dir, pedigree_name, expected_nr_of_clusters, newick)
         LOG.debug(f"Finished making dendrogram plot for pedigree {pedigree_name}")
 
         covered_lines += len(pedigree_lines)
@@ -253,13 +254,38 @@ def get_distance_matrix(
     return dist_mat, list(pedigree_dict.keys())
 
 
+def linkage_to_newick(linkage_matrix: np.ndarray, names: List[str]) -> str:
+    """Convert a scipy linkage matrix to a Newick format string.
+
+    Branch lengths represent the distance from each node to its parent merge point.
+    """
+    n = len(names)
+
+    def _build(idx: int, parent_dist: float) -> str:
+        if idx < n:
+            return f"{names[idx]}:{parent_dist:.6f}"
+        row = linkage_matrix[idx - n]
+        left_idx, right_idx, node_dist = int(row[0]), int(row[1]), row[2]
+        branch_len = parent_dist - node_dist
+        left = _build(left_idx, node_dist)
+        right = _build(right_idx, node_dist)
+        return f"({left},{right}):{branch_len:.6f}"
+
+    root = linkage_matrix[-1]
+    root_dist = root[2]
+    left = _build(int(root[0]), root_dist)
+    right = _build(int(root[1]), root_dist)
+    return f"({left},{right});"
+
+
 @thread_termination.ThreadTerminable
 def draw_dendrogram(
     dist_mat: np.ndarray,
     names: List[str],
     outdir: Path,
     pedigree_name: str,
-    expected_nr_of_clusters: str
+    expected_nr_of_clusters: str,
+    newick: bool = False
 ):
     """Draws the dendograms"""
     fig = plt.figure(num=1, clear=True)
@@ -293,6 +319,13 @@ def draw_dendrogram(
     out_path = outdir / f"{pedigree_name}_predicted_dendogram.png"
     plt.tight_layout()
     fig.savefig(out_path)
+
+    if newick:
+        newick_str = linkage_to_newick(linkage_matrix, names)
+        newick_path = outdir / f"{pedigree_name}_predicted_dendogram.nwk"
+        with open(newick_path, "w") as f:
+            f.write(newick_str + "\n")
+        LOG.debug(f"Written Newick file for {pedigree_name}")
 
     # write the dendogram clusters
     leave_order = dendogram_dct["ivl"]

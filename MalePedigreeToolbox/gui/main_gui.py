@@ -190,6 +190,8 @@ def get_command(values):
 
         if values['clusters_dp'] != "":
             arguments += ["-c", values['clusters_dp']]
+        if values['newick_dp']:
+            arguments.append("-nw")
         output_dir = values['output_dp']
 
     elif values["mpt_tabs"] == "Full analysis":

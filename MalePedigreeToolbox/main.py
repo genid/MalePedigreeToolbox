@@ -326,6 +326,9 @@ def add_dendogram_parser(subparsers):
                                   help="The minimum distance an arm of the dendrogram is drawn. Since distances can be "
                                        "often 0 dendograms can look a bit strange. (default = 0.1)", default=0.1,
                                   metavar="FLOAT(OPTIONAL)", type=float)
+    dendogram_parser.add_argument("-nw", "--newick", help="When provided, also write each dendrogram as a Newick "
+                                                          "format file (.nwk) in addition to the PNG image.",
+                                  action="store_true")
 
 
 def add_all_parser(subparsers):
@@ -361,6 +364,9 @@ def add_all_parser(subparsers):
     all_parser.add_argument("-c", "--clusters", help="An integer for the number of clusters or 'opt' for the "
                                                      "optimal clustering based on solhoute score. "
                                                      "(default = 0)", metavar="STRING", default="0")
+    all_parser.add_argument("-nw", "--newick", help="When provided, also write each dendrogram as a Newick "
+                                                    "format file (.nwk) in addition to the PNG image.",
+                            action="store_true")
 
 
 def add_simulation_parser(subparsers):

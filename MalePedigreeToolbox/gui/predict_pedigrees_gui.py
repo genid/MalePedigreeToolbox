@@ -41,6 +41,11 @@ draw_pedigree_frame = Frame(
         [sg.Text(
             "Output directory for all files.",
             size=(LINE_LENGTH, 1)
+        )],
+        [sg.Checkbox("Also output Newick format (.nwk)", key="newick_dp", default=False)],
+        [sg.Text(
+            "When checked, each dendrogram is also written as a Newick format file.",
+            size=(LINE_LENGTH, 1)
         )]
     ],
 )
