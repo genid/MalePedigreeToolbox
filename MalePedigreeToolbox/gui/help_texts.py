@@ -77,10 +77,10 @@ in the tables do not depend on this.
 **Weigh markers by their mutation rate.** A mutation in a slowly mutating marker says more about distance than one in
 a fast marker, so each mutation is weighted by −log10(rate).
 
-**Where from:** choose a **Panel** above, or a CSV file with the columns `Marker,Rate`
-(see `examples/Mutation_rates_for_dendrograms`). Every marker in the data needs a rate.
+**Where from:** the panel chosen at the top of the window (edit it on the **Panels** page). Every marker in the
+data needs a rate in that panel.
 
-**If left empty:** every mutation counts as 1.
+**If off:** every mutation counts as 1.
 """,
     "clusters": """
 **Colour clusters in the dendrograms.**
@@ -114,11 +114,11 @@ Marker names must match the rate file or panel.
     "rates": """
 **Mutation rates of the markers.**
 
-**Where from:** choose a **Panel** above (recommended), or give a rate file.
+**Where from:** the panel chosen at the top of the window. On the **Panels** page you can see and edit its markers:
+total mutation rate per generation (all copies together), number of copies, and the share of mutations that are
+two-step (empty = 3%). New panels can be pasted from Excel there.
 
-**Format of a panel file:** `Marker, Copies, Rate, Two_step_percent`: total mutation rate per generation of the
-marker (all copies together), the number of copies, and the share of mutations that are two-step (empty = 3%).
-Older rate files with `Prob_0, Prob_1, Prob_2` (see `examples/Mutation_rates_for_simulations`) also work.
+(On the command line, `-r` takes the panel's CSV file or an older rate file with `Prob_0, Prob_1, Prob_2`.)
 
 Markers of the input that are not in the rates are skipped, with a warning in the log.
 """,

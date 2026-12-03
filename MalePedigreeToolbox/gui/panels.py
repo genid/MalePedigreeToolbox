@@ -18,6 +18,7 @@ from MalePedigreeToolbox.generational_distance_prediction.exact_predict import D
 
 PANEL_DIR = Path(os.environ.get("MPT_PANEL_DIR", Path.home() / ".male_pedigree_toolbox" / "panels"))
 DEFAULT_PANELS = Path(__file__).parents[1] / "default_panels"
+ACTIVE_FILE = PANEL_DIR.parent / "active_panel.txt"
 COLUMNS = ["Marker", "Copies", "Rate", "Two_step_percent"]
 HEADER_WORDS = {"Marker": ("marker", "name", "str", "locus"), "Copies": ("cop",),
                 "Two_step_percent": ("two", "2", "step"), "Rate": ("rate", "mu", "mutation")}
@@ -31,6 +32,18 @@ def panel_names() -> list:
         for file in DEFAULT_PANELS.glob("*.csv"):
             shutil.copy(file, PANEL_DIR / file.name)
     return sorted((p.stem for p in PANEL_DIR.glob("*.csv")), key=str.lower)
+
+
+def get_active() -> str:
+    """The panel whose rates the analyses use, remembered between sessions."""
+    names = panel_names()
+    remembered = ACTIVE_FILE.read_text().strip() if ACTIVE_FILE.is_file() else ""
+    return remembered if remembered in names else ("RMplex" if "RMplex" in names else (names[0] if names else None))
+
+
+def set_active(name: str):
+    if name:
+        ACTIVE_FILE.write_text(name)
 
 
 def panel_path(name: str) -> Path:
@@ -120,13 +133,14 @@ PASTE_HELP = ("Copy the cells in Excel and paste them here. Columns: Marker, Rat
               "be in this order.")
 
 
-def panels_page(container: ui.column):
+def panels_page(container: ui.column, on_change=lambda: None):
+    """on_change: called after a panel is created or deleted (to update the panel list in the header)."""
     state = {"name": None}
 
     with container:
         ui.label("A panel holds the Y-STRs of a kit with their total mutation rate, number of copies and the share "
-                 "of mutations that are two-step (default 3%). Choose a panel in Generational distance, "
-                 "Dendrograms or Full analysis to use its rates. Panels are stored as CSV files in "
+                 "of mutations that are two-step (default 3%). The panel chosen at the top of the window is used "
+                 "by Generational distance, and by Dendrograms and Full analysis when weighing by mutation rate. Panels are stored as CSV files in "
                  f"{PANEL_DIR}.").classes("text-body2 opacity-80")
         with ui.row().classes("w-full items-center"):
             chooser = ui.select([], label="Panel", on_change=lambda e: show(e.value)).classes("w-72")
@@ -248,6 +262,7 @@ def panels_page(container: ui.column):
                 panel.to_csv(panel_path(new), index=False)
                 dialog.close()
                 refresh(new)
+                on_change()
                 ui.notify(f"Panel {new} created with {len(panel)} markers.", type="positive")
             with ui.row().classes("w-full justify-end"):
                 ui.button("Cancel", on_click=dialog.close).props("flat")
@@ -264,6 +279,7 @@ def panels_page(container: ui.column):
                 panel_path(state["name"]).unlink(missing_ok=True)
                 dialog.close()
                 refresh()
+                on_change()
             with ui.row().classes("w-full justify-end"):
                 ui.button("Cancel", on_click=dialog.close).props("flat")
                 ui.button("Delete", on_click=delete, color="negative").props("unelevated")

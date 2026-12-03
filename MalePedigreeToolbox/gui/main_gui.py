@@ -36,7 +36,7 @@ PAGES = [  # (subcommand, title, icon)
     ("prediction", "Generational distance", "timeline"),
     ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
-RATE_OPTIONS = {"rates", "mutation_rates"}  # options that accept a panel file
+RATE_OPTIONS = {"rates", "mutation_rates"}  # filled in from the active panel instead of a file field
 SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir"}  # filled in once, reused on the other pages
 NEXT_STEP = {  # output file name -> (page, option) it is the input of
     "distances.csv": ("pairwise_mutation", "dist_file"),
@@ -167,11 +167,17 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                                                     format="%d" if action.type is int else None).classes("w-64") \
                         .tooltip(help_text)
                     help_button(action.dest)
+            elif action.dest in RATE_OPTIONS:
+                with ui.row().classes("items-center gap-1"):
+                    if action.required:  # prediction: always the active panel
+                        ui.icon("inventory_2", color="primary")
+                        ui.label().bind_text_from(shared, "panel", lambda n: f"Mutation rates from panel: {n}")
+                    else:  # dendrograms: weigh or not
+                        fields[action.dest] = ui.switch("Weigh markers by mutation rate")
+                        ui.label().classes("text-grey-7").bind_text_from(shared, "panel", lambda n: f"(panel {n})")
+                    help_button(action.dest)
+                continue
             else:
-                if action.dest in RATE_OPTIONS:
-                    ui.select(panels.panel_names(), label="Panel (fills in the rate file below)", clearable=True,
-                              on_change=lambda e, d=action.dest: fields[d].set_value(
-                                  str(panels.panel_path(e.value)) if e.value else None)).classes("w-72")
                 with ui.row().classes("w-full items-center no-wrap"):
                     field = ui.input(label_of(action), value=action.default if isinstance(action.default, str)
                                      and action.default not in ("0", "no_value") else None) \
@@ -197,7 +203,13 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
     results = ui.column().classes("w-full")
 
     def missing_required() -> list:
-        return [label_of(a) for a in actions if a.required and not fields[a.dest].value]
+        missing = [label_of(a) for a in actions if a.required and a.dest not in RATE_OPTIONS
+                   and not fields[a.dest].value]
+        uses_panel = any(a.dest == "rates" for a in actions) or (fields.get("mutation_rates") and
+                                                                fields["mutation_rates"].value)
+        if uses_panel and not panels.panel_path(shared["panel"] or "").is_file():
+            missing.append("a panel (choose one at the top)")
+        return missing
 
     def start():
         missing = missing_required()
@@ -205,6 +217,11 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
             ui.notify("Please fill in: " + ", ".join(missing), type="warning")
             return
         values = {dest: field.value for dest, field in fields.items()}
+        panel_file = str(panels.panel_path(shared["panel"] or ""))
+        if any(a.dest == "rates" for a in actions):
+            values["rates"] = panel_file
+        if "mutation_rates" in values:
+            values["mutation_rates"] = panel_file if values["mutation_rates"] else None
         outdir = Path(values["outdir"])
         outdir.mkdir(parents=True, exist_ok=True)
         log_name = main.get_log_file_name("no_value", outdir)
@@ -349,7 +366,11 @@ def root():
             ui.image("/mpt-assets/icon.png").classes("w-9 h-9 rounded bg-white")
             ui.label("Male Pedigree Toolbox").classes("text-h6")
             ui.label(f"v{__version__}").classes("text-caption opacity-70")
-        ui.button(icon="dark_mode", on_click=dark.toggle).props("flat round color=white").tooltip("Dark mode")
+        with ui.row().classes("items-center"):
+            panel_select = ui.select(panels.panel_names(), label="Panel", on_change=lambda e: panels.set_active(e.value)) \
+                .props("dark dense options-dense color=white").classes("w-56") \
+                .tooltip("Y-STR panel whose mutation rates are used; edit panels on the Panels page")
+            ui.button(icon="dark_mode", on_click=dark.toggle).props("flat round color=white").tooltip("Dark mode")
 
     with ui.left_drawer(value=True, bordered=True).classes("p-0") as drawer:
         drawer.props("width=240")
@@ -358,7 +379,13 @@ def root():
         ui.separator()
         menu = ui.list().classes("w-full")
     content = ui.column().classes("w-full max-w-5xl mx-auto p-4")
-    shared = {}
+    shared = {"panel": panels.get_active()}
+    panel_select.bind_value(shared, "panel")
+    panel_select.value = shared["panel"]
+
+    def panels_changed():
+        panel_select.set_options(panels.panel_names())
+        shared["panel"] = panels.get_active()
 
     def go(subcommand: str):
         show(subcommand, PAGE_TITLES[subcommand])
@@ -368,7 +395,7 @@ def root():
         with content:
             ui.label(title).classes("text-h5")
         if subcommand == "panels":
-            panels.panels_page(content)
+            panels.panels_page(content, panels_changed)
         else:
             sub, description = parsers[subcommand]
             with content:
