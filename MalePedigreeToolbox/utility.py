@@ -133,7 +133,7 @@ DISTANCES_FOLDER = "distances"
 PAIRWISE_FOLDER = "pairwise_mutations"
 PEDIGREE_FOLDER = "pedigree_mutations"
 DENDROGRAM_FOLDER = "dendrograms"
-PREDICTION_FOLDER = "generational_distance"
+PREDICTION_FOLDER = "meiotic_distance"
 LOG_FOLDER = "logs"
 
 

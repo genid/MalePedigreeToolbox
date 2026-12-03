@@ -22,7 +22,7 @@ cases = {
 max_generations = 50
 df = pd.DataFrame.from_dict(cases, orient="index").astype(float)
 probabilities, used = ep.predict(df, rates, max_generations)
-r99, r95, r85 = ep.caclulate_probability_ranges(probabilities.copy())
+r99, r95, r85 = ep.calculate_likelihood_intervals(probabilities.copy())
 out = {"panel_file": str(PANEL), "max_generations": max_generations,
        "per_copy_rates_used": {m: rates[m] for m in sorted({k for c in cases.values() for k in c if k in rates})},
        "single_copy_one_meiosis_check": {"input": [0.9, 0.08, 0.02, 1],

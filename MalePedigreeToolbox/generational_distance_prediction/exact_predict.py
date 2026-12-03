@@ -1,10 +1,12 @@
 """
-Exact prediction of the generational distance between two men from their per-marker mutation counts.
+Exact meiotic distance (number of meioses separating two men) from their per-marker mutation counts.
 
 Mutation model (the one the former simulate command used; per copy and per meiosis: 0, +-1 or +-2 steps with
 per-copy probabilities derived from the marker rates, see read_rates; the absolute difference is recorded and copies of a multi-copy marker are
 summed; markers are independent), P(counts | g) is computed exactly.
-With a uniform prior over 1..G the posterior is P(g | counts) = prod_m P(count_m | g) / sum over g.
+The output is the likelihood P(counts | g), rescaled to sum to 1 over g = 1..G (equivalent to a uniform prior over
+1..G): relative likelihoods, not population-specific probabilities (the population history is not modelled).
+Meiotic distance: father-son 1, brothers 2, uncle-nephew 3, first cousins 4.
 Missing (empty) cells are left out of the product, which is the exact way to marginalise them.
 """
 
@@ -24,7 +26,9 @@ from MalePedigreeToolbox import utility
 from MalePedigreeToolbox import thread_termination
 
 LOG = logging.getLogger("mpt")
-OUT_SUFFIX = "_generational_distance.csv"  # <run name>_generational_distance.csv in the generational_distance folder
+OUT_SUFFIX = "_meiotic_distance.csv"  # <run name>_meiotic_distance.csv in the meiotic_distance folder
+INTERVAL_COLUMNS = ["85 likelihood interval", "95 likelihood interval", "99 likelihood interval"]
+CAVEAT = "Relative likelihoods under a uniform prior over 1–G, not population-specific probabilities."
 
 matplotlib.use('Agg')
 
@@ -34,10 +38,10 @@ PREDICTION_RANGE_CACHE = {}
 
 @thread_termination.ThreadTerminable
 def main(name_space):
-    LOG.info("Started with exact prediction of generational distance")
+    LOG.info("Started with the exact meiotic distance calculation")
     max_generations = int(name_space.generations)
     if max_generations < 1:
-        raise utility.MalePedigreeToolboxError("The number of generations has to be at least 1.")
+        raise utility.MalePedigreeToolboxError("The maximum number of meioses has to be at least 1.")
     df = read_input_file(name_space.input)
     rates = read_rates(Path(name_space.rates))
     probabilities, markers_used = predict(df, rates, max_generations)
@@ -45,7 +49,7 @@ def main(name_space):
                       utility.run_name(name_space) + OUT_SUFFIX,
                       name_space.plots,
                       extra_columns={"markers used": markers_used})
-    LOG.info("Finished with exact prediction")
+    LOG.info(f"Finished with the meiotic distance calculation. {CAVEAT}")
 
 
 def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
@@ -199,27 +203,29 @@ def write_predictions(
     user_wants_plots: bool,
     extra_columns: Union[dict, None] = None
 ):
-    """Write a table of per-generation probabilities (columns 1..G) with probability ranges and optional plots."""
+    """Write a table of relative likelihoods per meiotic distance (columns 1..G) with likelihood intervals and optional
+    plots."""
     if user_wants_plots:
         LOG.info("Started with generating plots")
         create_plots(output_dir / file_name.replace(".csv", "_plots.pdf"), pred_df, list(samples))
 
-    LOG.info("Estimating probability ranges")
-    _99_age_ranges, _95_age_ranges, _85_age_ranges = caclulate_probability_ranges(pred_df)
+    LOG.info("Estimating likelihood intervals")
+    _99_age_ranges, _95_age_ranges, _85_age_ranges = calculate_likelihood_intervals(pred_df)
 
-    pred_df["85 prob. range"] = _85_age_ranges
-    pred_df["95 prob. range"] = _95_age_ranges
-    pred_df["99 prob. range"] = _99_age_ranges
+    pred_df[INTERVAL_COLUMNS[0]] = _85_age_ranges
+    pred_df[INTERVAL_COLUMNS[1]] = _95_age_ranges
+    pred_df[INTERVAL_COLUMNS[2]] = _99_age_ranges
     for name, values in (extra_columns or {}).items():
         pred_df[name] = values
     pred_df.insert(loc=0, column="sample", value=list(samples))
 
-    LOG.info("Started writing final prediction table.")
+    LOG.info("Started writing the result table.")
     pred_df.to_csv((output_dir / file_name))
 
 
 @thread_termination.ThreadTerminable
-def caclulate_probability_ranges(pred_df):
+def calculate_likelihood_intervals(pred_df):
+    """85/95/99% likelihood intervals per row, as strings 'first-last(percentage)'."""
     _99_age_ranges = []
     _95_age_ranges = []
     _85_age_ranges = []
@@ -238,6 +244,9 @@ def caclulate_probability_ranges(pred_df):
             LOG.info(f"Calculation progress: {round(5 * total)}%...")
             prev_total = total
     return _99_age_ranges, _95_age_ranges, _85_age_ranges
+
+
+caclulate_probability_ranges = calculate_likelihood_intervals  # old name, imported by the website
 
 
 @thread_termination.ThreadTerminable
@@ -264,11 +273,11 @@ def create_plots(plot_file: Path, pred_df: pd.DataFrame, samples: List[str]):
             # (start, end): 0-based start and exclusive end, so the generations are start+1 .. end as in the table
             for (start, end), total in ((_99_indexes, _99_total), (_95_indexes, _95_total), (_85_indexes, _85_total)):
                 plt.fill([start + 1, *range(start + 1, end + 1), end], [0, *prediction[start:end], 0],
-                         label=f"{total}% ci. ({start + 1}-{end})")
+                         label=f"{total}% likelihood interval ({start + 1}-{end})")
 
-            plt.title(f"Likelyhood of generational distance between {name1} and {name2} for pedigree {pedigree}")
-            plt.xlabel("Number of generations apart")
-            plt.ylabel("Probability")
+            plt.title(f"Relative likelihood of meiotic distance between {name1} and {name2}\nfor pedigree {pedigree}")
+            plt.xlabel("Number of meioses separating the two men")
+            plt.ylabel(f"Relative likelihood (uniform prior over 1–{len(x_values)})")
             plt.legend()
             plt.tight_layout()
             pdf.savefig()

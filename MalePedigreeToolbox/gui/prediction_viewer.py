@@ -1,7 +1,7 @@
 """
-Interactive view of <name>_generational_distance.csv: a table of pairs; selecting pairs plots their probability per generation.
+Interactive view of <name>_meiotic_distance.csv: a table of pairs; selecting pairs plots their relative likelihood per meiotic distanceion.
 
-One pair: bars with the 85/95/99% ranges shaded and the most likely distance marked. Several pairs: one line each.
+One pair: bars with the 85/95/99% likelihood intervals shaded and the highest likelihood marked. Several pairs: one line each.
 """
 
 import re
@@ -10,20 +10,20 @@ from pathlib import Path
 import pandas as pd
 from nicegui import ui
 
-RANGE_COLUMNS = ["85 prob. range", "95 prob. range", "99 prob. range"]
-SHADES = {"99 prob. range": "rgba(1, 109, 198, 0.08)", "95 prob. range": "rgba(1, 109, 198, 0.16)",
-          "85 prob. range": "rgba(1, 109, 198, 0.26)"}
+from MalePedigreeToolbox.generational_distance_prediction.exact_predict import INTERVAL_COLUMNS as RANGE_COLUMNS, CAVEAT
+
+SHADES = dict(zip(RANGE_COLUMNS, ["rgba(1, 109, 198, 0.26)", "rgba(1, 109, 198, 0.16)", "rgba(1, 109, 198, 0.08)"]))
 
 
 def read_predictions(path: Path) -> tuple:
-    """(table, probabilities): probabilities has one row per pair and one column per generation (1..G)."""
+    """(table, probabilities): relative likelihoods, one row per pair and one column per meiotic distance (1..G)."""
     df = pd.read_csv(path)
     df = df.loc[:, [not str(c).startswith("Unnamed") for c in df.columns]]
     generations = [c for c in df.columns if str(c).isdigit()]
     probabilities = df.set_index("sample")[generations].astype(float)
     probabilities.columns = [int(g) for g in generations]
     table = df[["sample"] + [c for c in RANGE_COLUMNS + ["markers used"] if c in df.columns]].copy()
-    table.insert(1, "most likely", probabilities.idxmax(axis=1).values)
+    table.insert(1, "highest likelihood", probabilities.idxmax(axis=1).values)
     return table, probabilities
 
 
@@ -40,9 +40,9 @@ def chart_options(pairs: list, table: pd.DataFrame, probabilities: pd.DataFrame)
         "tooltip": {"trigger": "axis", ":valueFormatter": "(v) => v.toFixed(4)"},
         "toolbox": {"feature": {"saveAsImage": {"title": "Save image", "pixelRatio": 2}}},
         "grid": {"left": 60, "right": 30, "top": 50, "bottom": 50},
-        "xAxis": {"type": "category", "data": generations, "name": "generations apart", "nameLocation": "middle",
+        "xAxis": {"type": "category", "data": generations, "name": "number of meioses separating the two men", "nameLocation": "middle",
                   "nameGap": 30},
-        "yAxis": {"type": "value", "name": "probability"},
+        "yAxis": {"type": "value", "name": "relative likelihood"},
         "legend": {"top": 0, "type": "scroll"},
         "series": [],
     }
@@ -55,12 +55,12 @@ def chart_options(pairs: list, table: pd.DataFrame, probabilities: pd.DataFrame)
             if span:
                 areas.append([{"xAxis": str(span[0]),
                                "itemStyle": {"color": SHADES[column]}}, {"xAxis": str(span[1])}])
-        most_likely = str(int(row["most likely"]))
+        most_likely = str(int(row["highest likelihood"]))
         options["series"].append({
             "type": "bar", "name": pair, "data": probabilities.loc[pair].tolist(), "barCategoryGap": "10%",
             "itemStyle": {"color": "#016DC6"},
             "markArea": {"silent": True, "data": areas},
-            "markPoint": {"data": [{"name": "most likely", "coord": [most_likely, float(probabilities.loc[pair].max())],
+            "markPoint": {"data": [{"name": "highest likelihood", "coord": [most_likely, float(probabilities.loc[pair].max())],
                                     "value": most_likely}], "itemStyle": {"color": "#082444"}},
         })
     else:
@@ -76,8 +76,8 @@ def prediction_viewer(path: Path):
     search = ui.input("Search pairs", on_change=lambda e: grid.run_grid_method("setGridOption", "quickFilterText",
                                                                                e.value or "")) \
         .props("clearable dense").classes("w-64")
-    headers = {"sample": "Pair", "most likely": "Most likely", "85 prob. range": "85% range",
-               "95 prob. range": "95% range", "99 prob. range": "99% range", "markers used": "Markers"}
+    headers = {"sample": "Pair", "highest likelihood": "Highest likelihood at (meioses)",
+               **{c: f"{c[:2]}% likelihood interval" for c in RANGE_COLUMNS}, "markers used": "Markers"}
     fields = {c: c if c == "sample" else f"c{i}" for i, c in enumerate(table.columns)}  # AG Grid: no dots in fields
     grid = ui.aggrid({
         "columnDefs": [{"field": fields[c], "headerName": headers.get(c, c), "flex": 2 if c == "sample" else 1}
@@ -87,8 +87,9 @@ def prediction_viewer(path: Path):
         "defaultColDef": {"sortable": True, "filter": True, "resizable": True, "minWidth": 90},
     }, theme="quartz").classes("w-full h-64")
     chart = ui.echart({}).classes("w-full h-96")
-    ui.label("One pair: shaded areas are the 85% (darkest), 95% and 99% ranges; the marker is the most likely "
-             "distance. Hover for exact values; the icon at the top right saves the chart.") \
+    ui.label(CAVEAT).classes("text-body2 text-bold")
+    ui.label("One pair: shaded areas are the 85% (darkest), 95% and 99% likelihood intervals; the marker is the "
+             "highest likelihood. Hover for exact values; the icon at the top right saves the chart.") \
         .classes("text-caption text-grey-7")
 
     def plot(pairs: list):

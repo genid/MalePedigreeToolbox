@@ -37,7 +37,7 @@ PAGES = [  # (subcommand, title, icon)
     ("pairwise_mutation", "Pairwise mutations", "compare_arrows"),
     ("pedigree_mutation", "Pedigree mutations", "family_restroom"),
     ("dendrograms", "Dendrograms", "schema"),
-    ("prediction", "Generational distance", "timeline"),
+    ("prediction", "Meiotic distance", "timeline"),
     ("results", "Open results", "folder_open"),  # not a command: browse an earlier output folder
     ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
@@ -88,7 +88,7 @@ LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder", "run_name": "Ru
           "full_marker_csv": f"Full mutations file (…{mutation_diff.FULL_SUFFIX})",
           "min_dist": "Minimum dendrogram distance",
           "input": f"Mutations per pair file (…{mutation_diff.PER_PAIR_SUFFIX})", "rates": "Mutation rate file",
-          "generations": "Maximum generations", "newick": "Also write Newick files", "plots": "Write plots (PDF)",
+          "generations": "Maximum number of meioses (G)", "newick": "Also write Newick files", "plots": "Write plots (PDF)",
           "prediction_file": "Write prediction input file"}
 
 
@@ -416,7 +416,7 @@ def show_file(path: Path):
 def results_page(container, shared: dict, go):
     """Browse the files of an earlier output folder with the same previews as after a run."""
     with container:
-        ui.label("Open the results of an earlier run: tables, figures, the dendrogram viewer and the prediction "
+        ui.label("Open the results of an earlier run: tables, figures, the dendrogram viewer and the meiotic distance "
                  "explorer.").classes("text-body2 opacity-80")
         with ui.row().classes("w-full items-center no-wrap"):
             folder = ui.input("Output folder", value=shared.get("outdir")).classes("grow").props("clearable")

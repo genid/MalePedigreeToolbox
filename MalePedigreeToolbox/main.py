@@ -263,7 +263,7 @@ def add_mutation_differentation_subparser(subparsers):
                                                  " between each pair that belong to the same pedigree. When combined"
                                                  " with the output file from the pairwise distance calculation this"
                                                  " module will also calculate the differentiation rates. Lastly this"
-                                                 " module can produce an input file for the prediction module.")
+                                                 " module can produce an input file for the meiotic distance (prediction) command.")
     mutation_parser.add_argument("-af", "--allele_file", help="File containing the pedigree, individual and "
                                                               "genotypic information.",
                                  required=True, metavar="FILE", type=utility.check_in_file)
@@ -271,8 +271,8 @@ def add_mutation_differentation_subparser(subparsers):
                                                             "generated with the help of the 'distances' command",
                                  metavar="FILE(OPTIONAL)", type=utility.check_in_file)
     mutation_parser.add_argument("-pf", "--prediction_file", help="Add this option if you want a file to be generated"
-                                                                  " that can be used by the predict command in order to"
-                                                                  " predict generational distance between individuals "
+                                                                  " that can be used by the prediction command to"
+                                                                  " calculate the meiotic distance between individuals "
                                                                   "in a pedigree.",
                                  action="store_true")
     mutation_parser.add_argument("-o", "--outdir", help="Output directory for all files",
@@ -352,8 +352,8 @@ def add_all_parser(subparsers):
                             required=True, metavar="PATH",
                             type=lambda path: utility.check_create_out_folder(path, force=FORCE))
     all_parser.add_argument("-pf", "--prediction_file", help="Add this option if you want a file to be generated"
-                                                             " that can be used by the predict command in order to"
-                                                             " predict generational distance between individuals "
+                                                             " that can be used by the prediction command to"
+                                                             " calculate the meiotic distance between individuals "
                                                              "in a pedigree.", action="store_true")
     all_parser.add_argument("-md", "--min_dist",
                             help="The minimum distance an arm of the dendrogram is drawn. Since distances can be "
@@ -381,10 +381,10 @@ def add_all_parser(subparsers):
 
 def add_predict_parser(subparsers):
     predict_parser = subparsers.add_parser("prediction",
-                                           help="Predict the generational distance between 2 individuals based on the "
-                                                "number of mutations between them.")
+                                           help="Meiotic distance: relative likelihood of each number of meioses "
+                                                "separating two men, from the number of mutations between them. " + "Relative likelihoods under a uniform prior over 1–G, not population-specific probabilities.")
     predict_parser.add_argument("-i", "--input",
-                                help="Mutation rates table to predict. Columns are marker names, Rows as"
+                                help="Mutation counts per pair of men. Columns are marker names, rows are pairs,"
                                      " samples in CSV or TSV format. This file can be generated from pedigrees trough "
                                      "the pairwise_mutation command "
                                      "instead.", metavar="FILE", required=True,
@@ -394,17 +394,17 @@ def add_predict_parser(subparsers):
                                      "(optional, default 1) and Prob_0, Prob_1, Prob_2 (probability of no, a one-step "
                                      "and a two-step mutation of the whole marker; see "
                                      "examples/Mutation_rates_for_simulations), or a panel file with columns Marker, "
-                                     "Copies, Rate and Two_step_percent (optional, default 3). The generational distance is "
+                                     "Copies, Rate and Two_step_percent (optional, default 3). The meiotic distance is "
                                      "calculated exactly from these rates. Missing values in the input file are left "
                                      "out of the calculation.",
                                 metavar="FILE", type=utility.check_in_file, required=True)
     predict_parser.add_argument("-g", "--generations",
-                                help="Largest generational distance to consider (default: 50). All "
-                                     "distances from 1 up to this number are considered equally likely beforehand.",
+                                help="Maximum number of meioses G to consider (default: 50). All "
+                                     "distances from 1 up to G are considered equally likely beforehand (uniform prior).",
                                 metavar="INT", type=int, default=50)
     predict_parser.add_argument("-p", "--plots", help="Specify this argument if all comparissons in the input file "
-                                                      "should be plotted, showing the age range at 85, 95 and 99 %% "
-                                                      "confidence. If a lot of values are predicted a lot of plots are "
+                                                      "should be plotted, showing the 85, 95 and 99 %% likelihood "
+                                                      "intervals. With many pairs a lot of plots are "
                                                       "generated, so be warned, it can take a while.",
                                 action="store_true")
     predict_parser.add_argument("-o", "--outdir", help="Output directory for all files", metavar="PATH", required=True,

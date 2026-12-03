@@ -1,4 +1,4 @@
-# Instructions: replace the ML generational-distance prediction on ystr.erasmusmc.nl
+# Instructions: replace the ML prediction on ystr.erasmusmc.nl by the exact meiotic distance
 
 Status: written 2026-12-03 for the Claude instance that maintains the website. These instructions are based on
 Male Pedigree Toolbox (MPT) v2.0.0 (GitHub `genid/MalePedigreeToolbox`, master). The goal is that the website and
@@ -6,7 +6,7 @@ MPT give **identical** predictions for the same input.
 
 ## 1. Background
 
-The website still predicts the generational distance between two men with the old method: a simulation plus
+The website still predicts the distance between two men with the old method: a simulation plus
 machine-learning models (`.joblib` files loaded with joblib/pickle). MPT 2.0 removed that method completely. It now
 calculates the distribution **exactly**:
 - it is faster and needs no model files;
@@ -26,7 +26,8 @@ calculates the distribution **exactly**:
    from MalePedigreeToolbox.generational_distance_prediction import exact_predict as ep
    rates = ep.read_rates(Path("RMplex.csv"))          # a panel file, see section 3
    probabilities, markers_used = ep.predict(df, rates, max_generations)   # df: rows = pairs, columns = markers
-   r99, r95, r85 = ep.caclulate_probability_ranges(probabilities.copy())  # strings like "8-20(95.89)"
+   r99, r95, r85 = ep.calculate_likelihood_intervals(probabilities.copy())  # strings like "8-20(95.89)"
+   # (the old name caclulate_probability_ranges still works)
    ```
    `df` holds the number of mutations per marker (a whole number >= 0). An **empty cell (NaN)** means the marker
    is missing for that pair. If the website starts from two haplotypes, compute the counts with MPT's
@@ -36,12 +37,15 @@ calculates the distribution **exactly**:
 3. If importing MPT is impossible, reimplement exactly section 4 and check against section 5.
 4. **Remove** the ML code, the `.joblib` model files and the joblib dependency. Do not keep a fallback to the
    old models.
-5. **Show the same outputs** as MPT:
-   - the probability for each generation 1..G;
-   - the most likely number of generations;
-   - the 85/95/99% ranges;
-   - the number of markers used.
-   Let the user choose the maximum number of generations G (MPT default: 50). Say that missing markers are left
+5. **Show the same outputs, with the same words,** as MPT:
+   - the **relative likelihood** of each **meiotic distance** k = 1..G (number of meioses separating the two men:
+     father–son 1, brothers 2, uncle–nephew 3, first cousins 4);
+   - **highest likelihood at** k meioses;
+   - the **85/95/99% likelihood intervals** (MPT columns `85 likelihood interval`, `95 likelihood interval`,
+     `99 likelihood interval`);
+   - the number of markers used;
+   - the sentence "Relative likelihoods under a uniform prior over 1–G, not population-specific probabilities."
+   Let the user choose the **maximum number of meioses** G (MPT default: 50). Say that missing markers are left
    out.
 6. Keep the kits (panels) the same as MPT: copy the CSV files from `MalePedigreeToolbox/default_panels/` (see
    section 3). When MPT's panels change, the website must change with them.
@@ -88,10 +92,10 @@ For each pair:
    - otherwise add `log P(count | g)`. Use log 0 = −∞ when the count is larger than possible.
 
    Markers without a rate are ignored (MPT logs a warning). "markers used" = the number of markers added.
-3. Use a uniform prior over 1..G: posterior(g) = exp(LL(g) − max LL) normalised to sum 1. If every g is −∞, there
+3. Rescale to sum 1 over 1..G (= a uniform prior): value(g) = exp(LL(g) − max LL) normalised to sum 1. If every g is −∞, there
    is no prediction (all NaN).
 
-**Ranges** (`get_accumulated_prob_ranges`, thresholds 0.85, 0.95, 0.99). Indexes run 0..G−1.
+**Likelihood intervals** (`get_accumulated_prob_ranges`, thresholds 0.85, 0.95, 0.99). Indexes run 0..G−1.
 1. For window width n = 1, 2, …, G:
    - for every start i = 0..G−1, sum the probabilities `prob[i : i+n]` (windows near the end are cut off);
    - take the window with the largest sum; on a tie, take the first (lowest i).
@@ -100,7 +104,7 @@ For each pair:
 3. Report each range as `"{i+1}-{min(i+n, G)}({round(sum×100, 2)})"`, e.g. `8-20(95.89)`. Both ends are
    generations and inclusive.
 
-The most likely number of generations is the g with the highest posterior (the first one on a tie).
+"Highest likelihood at" is the g with the highest value (the first one on a tie).
 
 ## 5. Check: reference test vectors
 

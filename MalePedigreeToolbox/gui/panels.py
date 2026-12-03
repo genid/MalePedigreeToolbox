@@ -140,7 +140,7 @@ def panels_page(container: ui.column, on_change=lambda: None):
     with container:
         ui.label("A panel holds the Y-STRs of a kit with their total mutation rate, number of copies and the share "
                  "of mutations that are two-step (default 3%). The panel chosen at the top of the window is used "
-                 "by Generational distance, and by Dendrograms and Full analysis when weighing by mutation rate. Panels are stored as CSV files in "
+                 "by Meiotic distance, and by Dendrograms and Full analysis when weighing by mutation rate. Panels are stored as CSV files in "
                  f"{PANEL_DIR}.").classes("text-body2 opacity-80")
         with ui.row().classes("w-full items-center"):
             chooser = ui.select([], label="Panel", on_change=lambda e: show(e.value)).classes("w-72")

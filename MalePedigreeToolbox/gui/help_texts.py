@@ -51,7 +51,7 @@ on every page of one analysis.
 """,
     "outdir": """
 **Folder for the results.** It is created when it does not exist. Each command writes into its own subfolder:
-`distances`, `pairwise_mutations`, `pedigree_mutations`, `dendrograms`, `generational_distance`, and the logs go
+`distances`, `pairwise_mutations`, `pedigree_mutations`, `dendrograms`, `meiotic_distance`, and the logs go
 to `logs`. Files of an earlier run with the same run name are overwritten.
 """,
     "dist_file": """
@@ -67,7 +67,7 @@ the other results are the same.
     "prediction_file": """
 **Also write `<run name>_mutations_per_pair.csv`:** one row per pair of men with the number of mutations per marker.
 
-This file is the input of **Generational distance**, which estimates how many generations separate each pair.
+This file is the input of **Meiotic distance**, which calculates how many meioses are likely to separate each pair.
 """,
     "minimum_mutations": """
 **When to draw a pedigree picture.** A picture of a pedigree for a marker is only drawn when at least this many
@@ -108,7 +108,7 @@ of length 0; this keeps them visible.
 If off, only the PDF pictures are written.
 """,
     "input": """
-**Mutations per pair of men**, the pairs whose generational distance you want to know.
+**Mutations per pair of men**, the pairs whose meiotic distance you want to know.
 
 **Where from:** `<run name>_mutations_per_pair.csv`, made by **Pairwise mutations** with *Write prediction input
 file* on.
@@ -135,11 +135,22 @@ two-step (empty = 3%). New panels can be pasted from Excel there.
 Markers of the input that are not in the rates are skipped, with a warning in the log.
 """,
     "generations": """
-**Largest number of generations considered** (default 50). Every distance from 1 up to this number is considered
-equally likely beforehand; the result gives the probability of each. Choose it well above the distances you expect.
+**Maximum number of meioses G** (default 50). Meiotic distance is the number of meioses separating the two men:
+father–son 1, brothers 2, uncle–nephew 3, first cousins 4. Every distance from 1 to G is considered equally likely
+beforehand (a uniform prior); the result gives the relative likelihood of each. Choose G well above the distances you
+expect.
+
+**How to read the result.** The model gives the likelihood of the observed mutation counts for each meiotic distance k = 1 … G. The values
+shown are these likelihoods rescaled to sum to 1. That is the same as assuming beforehand that every distance from
+1 to G is equally likely (a uniform prior), so they are not population-specific probabilities. How likely two men
+are to be related at a given distance also depends on the population history (growth, size), which this tool does
+not model. For example, for two men with identical profiles the value at 1 meiosis is about the probability that
+the profile mutates in one meiosis, whatever the population. In a growing population the true distance tends to be
+larger than these values suggest, and typing additional markers will then often move the estimate upwards. Report
+the result as likelihoods under a uniform prior, not as the probability that the men are related at a given distance.
 """,
     "plots": """
-**Also write a PDF chart per pair** with the probability of each generational distance and the 85/95/99% ranges.
+**Also write a PDF chart per pair** with the relative likelihood of each meiotic distance and the 85/95/99% likelihood intervals.
 With many pairs this writes many files and takes longer. If off, only the table is written.
 """,
 }
