@@ -88,6 +88,11 @@ data needs a rate in that panel.
 
 **If off:** every mutation counts as 1.
 """,
+    "threads": """
+**How many pedigrees are analysed at the same time**, each in its own process. The default is the number of CPU
+cores of this computer (at most 8). More is faster with many pedigrees but uses more memory; `1` analyses them one
+after another. The results are the same either way.
+""",
     "clusters": """
 **Colour clusters in the dendrograms.**
 - `0` (default): no clusters.

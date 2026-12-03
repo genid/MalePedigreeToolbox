@@ -17,7 +17,10 @@ Author: Diego and Bram
 # library imports
 import itertools
 import logging
+import logging.handlers
 import math
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import graphviz
 import sys
@@ -90,23 +93,77 @@ def main(name_space):
     for tgf in files:
         tgf_files[tgf.stem] = tgf
 
-    all_marker_mutation_dict = {}
-    prev_total = 0
-    for pedigree_index, pedigree in enumerate(pedigrees):
+    tasks = []
+    for pedigree in sorted(pedigrees):
         if pedigree not in tgf_files:
             LOG.warning(f"Pedigree {pedigree} from alleles file not found in the tgf files. Skipping...")
             continue
-        output_path = get_output_path(output_folder, pedigree)
-        infer_pedigree_mutations(pedigree, alleles_df, tgf_files, all_marker_mutation_dict, output_path,
-                                 minimum_mutations)
+        tasks.append((pedigree, alleles_df.loc[alleles_df["Pedigree"] == pedigree], tgf_files,
+                      get_output_path(output_folder, pedigree), minimum_mutations))
 
-        total, remainder = divmod(pedigree_index / len(pedigrees), 0.05)
-        if total != prev_total:
-            LOG.info(f"Calculation progress: {round(5 * total)}%...")
-            prev_total = total
+    results = run_pedigrees(tasks, getattr(name_space, "threads", 1) or 1)
+    all_marker_mutation_dict = {}
+    for pedigree in sorted(results):  # fixed order, so the output does not depend on which worker finished first
+        for marker, counts in results[pedigree].items():
+            add_marker_mutations(all_marker_mutation_dict, marker, counts["m"] + 1, counts["tm"])
     write_marker_mutations(all_marker_mutation_dict, output_folder / f"{utility.run_name(name_space)}_pedigree_mutations.csv")
 
     LOG.info("Finished calculating mutations from pedigrees")
+
+
+def _pedigree_task(pedigree, alleles_df, tgf_files, output_path, minimum_mutations):
+    """One pedigree; returns {marker: {"m": meioses, "tm": mutations}}."""
+    marker_mutations = {}
+    infer_pedigree_mutations(pedigree, alleles_df, tgf_files, marker_mutations, output_path, minimum_mutations)
+    return marker_mutations
+
+
+def _init_worker(log_queue, level):
+    """Worker processes send their log records to the main process, which writes them to the normal log."""
+    thread_termination.disable_thread_termination()
+    LOG.handlers = [logging.handlers.QueueHandler(log_queue)]
+    LOG.setLevel(level)
+    LOG.propagate = False
+
+
+@thread_termination.ThreadTerminable
+def _check_exit():
+    """Raises SystemExit when the user pressed Stop in the GUI."""
+
+
+def run_pedigrees(tasks: list, threads: int) -> dict:
+    """Run _pedigree_task for every task, in `threads` worker processes (1 = in this process); {pedigree: result}."""
+    results = {}
+
+    def progress():
+        LOG.info(f"Calculation progress: {len(results)}/{len(tasks)} pedigrees "
+                 f"({round(100 * len(results) / max(len(tasks), 1))}%)")
+
+    if threads <= 1 or len(tasks) <= 1:
+        for task in tasks:
+            results[task[0]] = _pedigree_task(*task)
+            progress()
+        return results
+    # spawn: safe when started from the (multi-threaded) GUI and the same on Windows, Linux and macOS
+    context = multiprocessing.get_context("spawn")
+    log_queue = context.Manager().Queue()
+    listener = logging.handlers.QueueListener(log_queue, *LOG.handlers, respect_handler_level=True)
+    listener.start()
+    executor = ProcessPoolExecutor(min(threads, len(tasks)), mp_context=context, initializer=_init_worker,
+                                   initargs=(log_queue, LOG.getEffectiveLevel()))
+    try:
+        futures = {executor.submit(_pedigree_task, *task): task[0] for task in tasks}
+        for future in as_completed(futures):
+            _check_exit()  # Stop button in the GUI: pedigrees not yet started are skipped
+            try:
+                results[futures[future]] = future.result()
+            except Exception as e:  # one failing pedigree must not lose the others
+                LOG.error(f"Pedigree {futures[future]} failed: {e!r}")
+            progress()
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+        listener.stop()
+    return results
 
 
 @thread_termination.ThreadTerminable

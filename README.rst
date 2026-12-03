@@ -160,7 +160,8 @@ each pedigree, ``output_folder/distances/FamilyX_distances.csv``.
 Every command takes ``-n/--run_name`` (default: the name of the output folder); all output files start with it.
 Each command writes into its own subfolder of the output folder (``distances``, ``pairwise_mutations``,
 ``pedigree_mutations``, ``dendrograms``, ``generational_distance``), with the same layout when run through ``all``.
-Log files go to ``logs``.
+Log files go to ``logs``. ``pedigree_mutation`` and ``all`` analyse several pedigrees at the same time
+(``-th/--threads``, default: the number of CPU cores, at most 8); the results are the same as with ``-th 1``.
 
 Counting mutations between alleles of markers (mut_diff)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

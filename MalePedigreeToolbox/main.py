@@ -12,6 +12,7 @@ IMPORTANT: Python3.6 or higher needs to be used because some of the modules rely
 # library imports
 import argparse
 import logging
+import multiprocessing
 from typing import Union
 import time
 import datetime
@@ -46,6 +47,7 @@ class CustomArgParser(argparse.ArgumentParser):
 
 def command_line_main():
     """Called from the if __name__ == __main__"""
+    multiprocessing.freeze_support()  # worker processes in the frozen (PyInstaller) executable
     # make sure to set certain values that are only applicable when calling script directly
     thread_termination.disable_thread_termination()
     global RUNNING_GUI
@@ -205,6 +207,10 @@ class MyFormatter(logging.Formatter):
         return super(MyFormatter, self).format(record)
 
 
+def default_threads() -> int:
+    return max(1, min(8, os.cpu_count() or 1))
+
+
 def get_argument_parser() -> argparse.ArgumentParser:
     parser = CustomArgParser(description="Welcome to the male pedigree toolbox kit a toolbox for investigating "
                                          "pedigrees and estimating age based on y-chromosmal markers.",
@@ -292,6 +298,9 @@ def add_infer_pedigree_mutations_parser(subparsers):
                                  help="Minimum mutations that need to be present in order for the pedigree to be drawn"
                                       " (default=1).",
                                  default=1, type=int, metavar="INT(OPTIONAL)")
+    pedigree_parser.add_argument("-th", "--threads", type=int, default=default_threads(), metavar="INT(OPTIONAL)",
+                                 help="Number of pedigrees analysed at the same time, each in its own process (default: the "
+                                      "number of CPU cores, at most 8; 1 = no parallel processing).")
     pedigree_parser.add_argument("-o", "--outdir", required=True,
                                  help="Output directory for all files", metavar="PATH",
                                  type=lambda path: utility.check_create_out_folder(path, force=FORCE))
@@ -359,6 +368,9 @@ def add_all_parser(subparsers):
                             help="Minimum mutations that need to be present in order for the pedigree to be drawn"
                                  " (default=1).",
                             default=1, type=int, metavar="INT(OPTIONAL)")
+    all_parser.add_argument("-th", "--threads", type=int, default=default_threads(), metavar="INT(OPTIONAL)",
+                            help="Number of pedigrees analysed at the same time, each in its own process (default: the "
+                                 "number of CPU cores, at most 8; 1 = no parallel processing).")
     all_parser.add_argument("-c", "--clusters", help="An integer for the number of clusters or 'opt' for the "
                                                      "optimal clustering based on solhoute score. "
                                                      "(default = 0)", metavar="STRING", default="0")
