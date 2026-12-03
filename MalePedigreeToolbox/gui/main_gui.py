@@ -283,7 +283,7 @@ def show_file(path: Path):
                 "autoSizeStrategy": {"type": "fitCellContents"}, "pagination": True, "paginationPageSize": 100,
             }).classes("w-full h-[32rem]")
         elif suffix in IMAGE_SUFFIXES:
-            ui.image(path).classes("max-w-full").props("fit=contain")
+            ui.image(app.add_static_file(local_file=path)).classes("max-w-full").props("fit=contain")
         elif suffix == ".pdf":
             url = app.add_static_file(local_file=path, single_use=False)
             ui.element("iframe").props(f'src="{url}"').classes("w-full h-[40rem] border-0")
