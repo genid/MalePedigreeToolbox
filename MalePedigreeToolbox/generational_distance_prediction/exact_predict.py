@@ -8,20 +8,28 @@ With a uniform prior over 1..G the posterior is P(g | counts) = prod_m P(count_m
 Missing (empty) cells are left out of the product, which is the exact way to marginalise them.
 """
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Union
 import logging
 import math
+import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import matplotlib
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
 
 from MalePedigreeToolbox import utility
 from MalePedigreeToolbox import thread_termination
-from MalePedigreeToolbox.generational_distance_prediction.classifier_predict import read_input_file, write_predictions
 
 LOG = logging.getLogger("mpt")
 OUT_FILE = "exact_predictions.csv"
+
+matplotlib.use('Agg')
+
+# speeds up calculation of prediction ranges a lot, since a lot of the same results are present
+PREDICTION_RANGE_CACHE = {}
 
 
 @thread_termination.ThreadTerminable
@@ -120,3 +128,144 @@ def predict(
         markers_used.append(used)
     probabilities = pd.DataFrame(rows, columns=range(1, max_generations + 1))
     return probabilities, markers_used
+
+
+@thread_termination.ThreadTerminable
+def read_input_file(input_file: Path) -> pd.DataFrame:
+    ext = os.path.splitext(input_file)[1]
+    if "csv" in ext:
+        return pd.read_csv(input_file, index_col=0)
+    elif "tsv" in ext:
+        return pd.read_csv(input_file, index_col=0, sep="\t")
+    else:
+        raise utility.MalePedigreeToolboxError("Either supply a .csv or .tsv file.")
+
+
+def write_predictions(
+    pred_df: pd.DataFrame,
+    samples,
+    output_dir: Path,
+    file_name: str,
+    user_wants_plots: bool,
+    extra_columns: Union[dict, None] = None
+):
+    """Write a table of per-generation probabilities (columns 1..G) with probability ranges and optional plots."""
+    if user_wants_plots:
+        LOG.info("Started with generating plots")
+        create_plots(output_dir, pred_df, list(samples))
+
+    LOG.info("Estimating probability ranges")
+    _99_age_ranges, _95_age_ranges, _85_age_ranges = caclulate_probability_ranges(pred_df)
+
+    pred_df["85 prob. range"] = _85_age_ranges
+    pred_df["95 prob. range"] = _95_age_ranges
+    pred_df["99 prob. range"] = _99_age_ranges
+    for name, values in (extra_columns or {}).items():
+        pred_df[name] = values
+    pred_df.insert(loc=0, column="sample", value=list(samples))
+
+    LOG.info("Started writing final prediction table.")
+    pred_df.to_csv((output_dir / file_name))
+
+
+@thread_termination.ThreadTerminable
+def caclulate_probability_ranges(pred_df):
+    _99_age_ranges = []
+    _95_age_ranges = []
+    _85_age_ranges = []
+    prev_total = 0
+
+    for index, (_, prediction) in enumerate(pred_df.iterrows()):
+        _85_indexes, _85_total, _95_indexes, _95_total, _99_indexes, _99_total = \
+            get_ranges(prediction, len(pred_df.columns))
+        _99_age_ranges.append(f"{_99_indexes[0] + 1}-{_99_indexes[1]}({_99_total})")
+        _95_age_ranges.append(f"{_95_indexes[0] + 1}-{_95_indexes[1]}({_95_total})")
+        _85_age_ranges.append(f"{_85_indexes[0] + 1}-{_85_indexes[1]}({_85_total})")
+
+        # update user periodicall
+        total, remainder = divmod(index / len(pred_df.index), 0.05)
+        if total != prev_total:
+            LOG.info(f"Calculation progress: {round(5 * total)}%...")
+            prev_total = total
+    return _99_age_ranges, _95_age_ranges, _85_age_ranges
+
+
+@thread_termination.ThreadTerminable
+def create_plots(outdir: Path, pred_df: pd.DataFrame, samples: List[str]):
+    x_values = list(range(1, len(pred_df.columns) + 1))
+
+    prev_total = 0
+    with PdfPages(outdir / "plots.pdf") as pdf:
+        for index, (_, prediction) in enumerate(pred_df.iterrows()):
+
+            _85_indexes, _85_total, _95_indexes, _95_total, _99_indexes, _99_total = \
+                get_ranges(prediction, x_values[-1] - 1)
+            fig = plt.figure(num=1, clear=True)
+            plt.plot(x_values, prediction)
+
+            try:
+                pedigree, name1, name2 = samples[index].split("_")
+            except ValueError:
+                # in case the name is in a different format
+                pedigree = samples[index]
+                name1 = "name1"
+                name2 = "name2"
+
+            plt.fill(
+                [_99_indexes[0] + 1, *list(range(_99_indexes[0] + 1, _99_indexes[1] + 2)), _99_indexes[1] + 1],
+                [0, *prediction[_99_indexes[0]:_99_indexes[1] + 1], 0],
+                label=f"{_99_total}% ci. ({_99_indexes[0] + 1}-{_99_indexes[1] + 1})")
+            plt.fill(
+                [_95_indexes[0] + 1, *list(range(_95_indexes[0] + 1, _95_indexes[1] + 2)), _95_indexes[1] + 1],
+                [0, *prediction[_95_indexes[0]:_95_indexes[1] + 1], 0],
+                label=f"{_95_total}% ci. ({_95_indexes[0] + 1}-{_95_indexes[1] + 1})")
+            plt.fill(
+                [_85_indexes[0] + 1, *list(range(_85_indexes[0] + 1, _85_indexes[1] + 2)), _85_indexes[1] + 1],
+                [0, *prediction[_85_indexes[0]:_85_indexes[1] + 1], 0],
+                label=f"{_85_total}% ci. ({_85_indexes[0] + 1}-{_85_indexes[1] + 1})")
+
+            plt.title(f"Likelyhood of generational distance between {name1} and {name2} for pedigree {pedigree}")
+            plt.xlabel("Number of generations apart")
+            plt.ylabel("Probability")
+            plt.legend()
+            plt.tight_layout()
+            pdf.savefig()
+
+            # update user periodically
+            total, remainder = divmod(index / len(pred_df.index), 0.01)
+            if total != prev_total:
+                LOG.info(f"Plotting progress: {round(1 * total)}%...")
+                prev_total = total
+
+
+@thread_termination.ThreadTerminable
+def get_ranges(predictions, max_x):
+    (_85_indexes, _85_total), (_95_indexes, _95_total), (_99_indexes, _99_total) = \
+        get_accumulated_prob_ranges(predictions, [0.99, 0.95, 0.85])
+    _85_indexes = (_85_indexes[0], min(_85_indexes[1], max_x))
+    _95_indexes = (_95_indexes[0], min(_95_indexes[1], max_x))
+    _99_indexes = (_99_indexes[0], min(_99_indexes[1], max_x))
+    return _85_indexes, _85_total, _95_indexes, _95_total, _99_indexes, _99_total
+
+
+@thread_termination.ThreadTerminable
+def get_accumulated_prob_ranges(predictions, tresholds):
+    key = tuple(predictions)
+    if key in PREDICTION_RANGE_CACHE:
+        return PREDICTION_RANGE_CACHE[key]
+    final_data = []
+    for n in range(1, len(predictions) + 1, 1):
+        dict_ = {}
+        for i in range(0, len(predictions), 1):
+            dict_[(i, n+i)] = sum(predictions[i:i + n])
+        max_key = max(dict_, key=dict_.get)  # get key with max value
+        for index in range(len(tresholds) - 1, -1, -1):
+            treshold = tresholds[index]
+            if dict_[max_key] >= treshold:
+                final_data.append((max_key, round(dict_[max_key] * 100, 2)))
+                del tresholds[index]
+                if len(tresholds) == 0:
+                    PREDICTION_RANGE_CACHE[key] = final_data
+                    return final_data
+    PREDICTION_RANGE_CACHE[key] = final_data
+    return final_data

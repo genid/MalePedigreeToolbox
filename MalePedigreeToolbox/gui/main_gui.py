@@ -212,14 +212,7 @@ def get_command(values):
         output_dir = values['output_all']
     elif values["mpt_tabs"] == "Prediction":
         arguments += ["prediction", "-i", values["input_pr"], "-o", values["output_pr"]]
-        if values["rates_pr"] != '':
-            arguments.extend(["-r", values["rates_pr"], "-g", values["generations_pr"]])
-        elif values["custom_model_pr"] != '':
-            if values["training_file_pr"] != '':
-                arguments.extend(["-tf", values["training_file_pr"]])
-            arguments.extend(["-m", values["custom_model_pr"]])
-        else:
-            arguments.extend(["-pm", values["model_choice_pr"]])
+        arguments.extend(["-r", values["rates_pr"], "-g", values["generations_pr"]])
         if values["plots_pr"] is True:
             arguments.append("-p")
         output_dir = values["output_pr"]

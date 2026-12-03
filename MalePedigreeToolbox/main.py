@@ -121,12 +121,8 @@ def main(*arguments, is_gui=False):
         run_it_all.main(name_space)
     elif name_space.subcommand == "prediction":
         LOG.info("Loading libraries...")
-        if name_space.rates is not None:
-            from MalePedigreeToolbox.generational_distance_prediction import exact_predict
-            exact_predict.main(name_space)
-        else:
-            from MalePedigreeToolbox.generational_distance_prediction import classifier_predict
-            classifier_predict.main(name_space)
+        from MalePedigreeToolbox.generational_distance_prediction import exact_predict
+        exact_predict.main(name_space)
     else:
         # should never reach here unless mistake was made by programmer
         raise SystemExit("Invalid subcommand, fix it!")
@@ -374,32 +370,15 @@ def add_predict_parser(subparsers):
                                      "instead.", metavar="FILE", required=True,
                                 type=utility.check_in_file)
     predict_parser.add_argument("-r", "--rates",
-                                help="Mutation rate file (see examples/Mutation_rates_for_simulations). When given, the "
-                                     "generational distance is calculated exactly from these rates and no model is "
-                                     "needed. Missing values in the input file are left out of the calculation.",
-                                metavar="FILE", type=utility.check_in_file, default=None)
+                                help="Mutation rate file with columns Marker, Prob_0, Prob_1 and Prob_2 (see "
+                                     "examples/Mutation_rates_for_simulations). The generational distance is "
+                                     "calculated exactly from these rates. Missing values in the input file are left "
+                                     "out of the calculation.",
+                                metavar="FILE", type=utility.check_in_file, required=True)
     predict_parser.add_argument("-g", "--generations",
-                                help="Largest generational distance to consider with --rates (default: 50). All "
+                                help="Largest generational distance to consider (default: 50). All "
                                      "distances from 1 up to this number are considered equally likely beforehand.",
                                 metavar="INT", type=int, default=50)
-    predict_parser.add_argument("-m", "--model",
-                                help="[DEPRECATED, use --rates] A path leading to a joblib dumped model. Instead of this parameter you can "
-                                     "also choose one of the precalculated models see --predefined_models. Warning: model files are "
-                                     "loaded with pickle and can execute code; only use model files from trusted sources.",
-                                metavar="PATH/STR", type=utility.check_in_file, default=None)
-    predict_parser.add_argument("-tf", "--training_file",
-                                help="The file that was used to train the data, to make sure that the order of the"
-                                     " input file is the same as the order expected by the model. This only needs to"
-                                     " be specified when using the --model option.",
-                                metavar="FILE", type=utility.check_in_file, default=None)
-    predict_parser.add_argument("-pm", "--predefined_model",
-                                help="[DEPRECATED, use --rates] "
-                                     "Choose an already calculated model based on a 5 million datapoints dataset. "
-                                     "The names of the models refer to sets of markers used when creating the models."
-                                     " If you want to know if your set applies to a model try it out and an error will"
-                                     " be raised if not all required markers are present.",
-                                choices=["RMPLEX", "PPY23", "YFP", "PPY23_RMPLEX", "YFP_RMPLEX", "YFORGEN",
-                                         "YFORGEN_RMPLEX"], default=None)
     predict_parser.add_argument("-p", "--plots", help="Specify this argument if all comparissons in the input file "
                                                       "should be plotted, showing the age range at 85, 95 and 99 %% "
                                                       "confidence. If a lot of values are predicted a lot of plots are "

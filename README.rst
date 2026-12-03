@@ -105,7 +105,6 @@ Keep in mind that the following python packages are required as well as python 3
 * statsmodels
 * scipy
 * matplotlib
-* joblib
 * sklearn
 * scikit-learn
 * tqdm
@@ -253,49 +252,18 @@ another.
 Predict generational distance (predict)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Allows to predict the generational distance between one or more individuals based on the number of mutations between a
-sets of markers.
+Calculates the probability of each generational distance between two individuals from the number of mutations between
+them for a set of markers. Give the mutation rate file of your markers (columns ``Marker``, ``Prob_0``, ``Prob_1`` and
+``Prob_2``; copies of multi-copy markers as ``<marker>_a``, ``<marker>_b``, ...; see the
+`Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder for rate files of common marker
+sets) and the largest generational distance you want to consider (``-g``, default 50). The probability of every
+distance from 1 to ``-g`` is calculated exactly from the mutation rates, assuming all distances are equally likely
+beforehand. Empty cells in the input file are treated as missing data and left out of the calculation for that pair.
+The column ``markers used`` shows how many markers each prediction is based on.
 
-The recommended way is the exact calculation: give the mutation rate file of your markers (see the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder) and the
-largest generational distance you want to consider (``-g``, default 50). The probability of every distance from 1 to
-``-g`` is calculated exactly from the mutation rates, assuming all distances are equally likely beforehand. Empty cells
-in the input file are treated as missing data and left out of the calculation for that pair. The column
-``markers used`` shows how many markers each prediction is based on.
+The input file can be generated from an alleles file with the ``-pf`` option of the
+`mut_diff <#counting-mutations-between-alleles-of-markers-mut_diff>`_ command.
 
 .. code-block::
 
    $ mpt prediction -r ./examples/Mutation_rates_for_simulations/rates_YFP_RMplex_2stepmodel.xlsx -g 30 -i ./examples/example_predict.csv -o output_folder
-
-.. note::
-
-   Deprecated: ``simulate``, ``make_models`` and model based prediction (``-m``/``-pm``) will be removed in a future
-   release. ``mpt prediction --rates`` calculates the same probabilities exactly, without simulations or models.
-
-There are a number of pre-computed models that can be used for a few standard sets of markers. The
-following marker sets have pre-computed models:
-
-
-* RMPLEX
-* PPY23
-* YFP
-* PPY23 + RMPLEX
-* YFP + RMPLEX
-
-If you want to see what markers are included for each of these combinations take a look at the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder.
-
-The input
-file can be generated from an alleles file with the help of the
-`mut_diff <#counting-mutations-between-alleles-of-markers-mut_diff>`_ command.
-
-Example command with a pre-defined model:
-
-.. code-block::
-
-   $ mpt prediction -pm YFP_RMPLEX -i ./examples/example_predict.csv -o output_folder
-
-
-.. warning::
-
-   Custom models given with ``-m``/``--model`` are loaded with ``joblib.load``, which uses Python's pickle format.
-   Loading a model file can execute arbitrary code, so only use model files you created yourself or that come from a
-   source you trust.
