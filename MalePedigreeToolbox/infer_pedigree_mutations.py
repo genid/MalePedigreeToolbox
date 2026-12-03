@@ -15,7 +15,9 @@ Author: Diego and Bram
 """
 
 # library imports
+import itertools
 import logging
+import math
 from pathlib import Path
 import graphviz
 import sys
@@ -450,11 +452,8 @@ def infer_pedigree_mutations(
         if full_pedigree_graph is None:
             full_pedigree_graph = FullPedgreeGraph(pedigree_marker_graph)
 
-        # estimate the number of allele changes needed for all unknown alleles
-        allele_counts = estimate_allele_changes(pedigree_marker_graph)
-
-        # use these counts to estimate alleles of unknowns
-        estimate_unknown_alleles(pedigree_marker_graph, allele_counts)
+        # give untyped men the genotypes that need the fewest mutations
+        allele_counts = assign_minimum_alleles(pedigree_marker_graph)
         outfile = output_path / f"pedigree_{pedigree}_marker_{marker}"
         total_mutations = plot_pedigree(pedigree_marker_graph, allele_counts, outfile, pedigree, marker,
                                         minimum_mutations)
@@ -472,135 +471,124 @@ def infer_pedigree_mutations(
         LOG.warning(f"Not making a full graph for pedigree {pedigree} since no markers had known alleles.")
 
 
+# upper limit on candidate genotypes per marker for multi-copy markers (pairwise distances grow with its square)
+MAX_CANDIDATE_STATES = 400
+
+
+def allele_distance(allele1, allele2, expected_allele_number: int, cache: Dict = None) -> float:
+    """Number of mutations between two alleles. Works on copies, because get_mutation_diff modifies its inputs."""
+    key = (tuple(allele1.components if isinstance(allele1, mutation_diff.Locus) else sorted(allele1)),
+           tuple(allele2.components if isinstance(allele2, mutation_diff.Locus) else sorted(allele2)))
+    if cache is not None and key in cache:
+        return cache[key]
+    distance = sum(mutation_diff.get_mutation_diff(mutation_diff.Locus(list(key[0])), mutation_diff.Locus(list(key[1])),
+                                                   expected_allele_number))
+    if cache is not None:
+        cache[key] = distance
+    return distance
+
+
+def candidate_states(typed_alleles: List[mutation_diff.Locus], expected_allele_number: int) -> List[Tuple[float, ...]]:
+    """Genotypes an untyped man can have.
+
+    Single-copy: every repeat number from the lowest to the highest observed value, for each observed decimal
+    (.1, .2, ...), so values that nobody carries (e.g. between two sons) are considered too.
+    Multi-copy: every combination of observed copy values with the expected number of copies; when that is more than
+    MAX_CANDIDATE_STATES the observed genotypes are used instead (then the result may not be the minimum).
+    """
+    components = sorted({c for allele in typed_alleles for c in allele.components})
+    if expected_allele_number <= 1:
+        by_decimal = defaultdict(list)
+        for value in components:
+            whole, _, decimal = str(value).partition(".")
+            by_decimal[decimal if decimal.strip("0") else ""].append(int(whole))
+        states = []
+        for decimal, wholes in by_decimal.items():
+            for whole in range(min(wholes), max(wholes) + 1):
+                states.append((float(f"{whole}.{decimal}") if decimal else whole,))
+        return sorted(set(states))
+    n_states = math.comb(len(components) + expected_allele_number - 1, expected_allele_number)
+    if n_states <= MAX_CANDIDATE_STATES:
+        return list(itertools.combinations_with_replacement(components, expected_allele_number))
+    LOG.warning(f"{n_states} possible genotypes for a {expected_allele_number}-copy marker; only the observed "
+                f"genotypes are considered for untyped men, so the number of mutations may not be the minimum.")
+    return sorted({tuple(allele.components) for allele in typed_alleles})
+
+
 @thread_termination.ThreadTerminable
-def estimate_allele_changes(
+def assign_minimum_alleles(
     pedigree_marker_graph: "PedigreeMarkerGraph"
-) -> Dict["PedigreeNode", Dict[List[int], int]]:
-    """Estimate the number of mutations individuals needs to make to accomodate the alleles of its children
+) -> Dict["PedigreeNode", set]:
+    """Give every untyped man that has a typed descendant the genotype that minimises the total number of mutations.
 
-    This function traverses the pedigree_marker_graph starting from the final nodes back to the base node. For each
-    node of which the alleles are unknown it is tracked how allele changes are neccesairy starting from that node
-    downwards
+    Sankoff's algorithm: bottom-up, cost[node][state] is the fewest mutations below an untyped node when it carries
+    state; top-down, each untyped node takes the cheapest state given its father's (ties: keep the father's state,
+    otherwise the lowest state). Untyped men without typed descendants stay without allele, so they are not counted as
+    meioses. Returns, per untyped man that got a genotype, the set of genotypes that are equally good.
     """
-    # get mutation numbers for children in all unknown nodes
-    allele_counts = defaultdict(lambda: defaultdict(int))
-    covered_sample_nodes = set()
-    for child_node in pedigree_marker_graph.get_final_nodes():
-        allele = child_node.allele
-        while True:
-            parent_node = pedigree_marker_graph.get_parent(child_node)
-            if parent_node is None:
-                break  # reached the top of the graph
-            elif allele is None:  # unknown allele due to difference in tgf and alleles file --> try the parent
-                allele = parent_node.allele
-            elif child_node in covered_sample_nodes:
-                break
-            elif parent_node.sample is None:
-                # parent has no known allele
-                allele_counts[parent_node][allele] += 1
-                total_children = len(pedigree_marker_graph.get_children(parent_node))
-                allele_counts[parent_node][allele] = min(total_children, allele_counts[parent_node][allele])
-                if allele_counts[parent_node][allele] > 1:
-                    break
+    graph = pedigree_marker_graph
+    root = graph.get_base_node()
+    # post-order without recursion (pedigrees can be deep)
+    order, stack = [], [root]
+    while stack:
+        node = stack.pop()
+        order.append(node)
+        stack.extend(graph.get_children(node))
+    order.reverse()
+    informative = {}
+    for node in order:
+        informative[node] = node.allele is not None or any(informative[c] for c in graph.get_children(node))
+    untyped = [node for node in order if node.allele is None and informative[node]]
+    if not untyped:
+        return {}
+
+    expected = longest_allele_length(graph)
+    typed_alleles = [node.allele for node in order if node.allele is not None]
+    states = candidate_states(typed_alleles, expected)
+    cache = {}
+
+    def subtree_cost(state, node) -> float:
+        """Fewest mutations below node when node carries state (node typed or untyped)."""
+        total = 0
+        for child in graph.get_children(node):
+            if not informative[child]:
+                continue
+            if child.allele is not None:
+                total += allele_distance(state, child.allele, expected, cache) + typed_cost[child]
             else:
-                # parent and child have both known alleles
-                if child_node.allele != parent_node.allele:
-                    # encountered a mutation in known alleles. Disregard collected information and reset to the parent
-                    #  allele
-                    allele = parent_node.allele
-            if child_node.sample is not None:
-                covered_sample_nodes.add(child_node)
-            child_node = parent_node
-    return allele_counts
+                total += min(allele_distance(state, s, expected, cache) + cost[child][s] for s in states)
+        return total
 
+    cost, typed_cost = {}, {}
+    for node in order:  # children before parents
+        if not informative[node]:
+            continue
+        if node.allele is not None:
+            typed_cost[node] = subtree_cost(tuple(node.allele.components), node)
+        else:
+            cost[node] = {s: subtree_cost(s, node) for s in states}
 
-@thread_termination.ThreadTerminable
-def estimate_unknown_alleles(
-    pedigree_marker_graph: "PedigreeMarkerGraph",
-    needed_allele_changes: Dict["PedigreeNode", Dict[mutation_diff.Locus, int]]
-):
-    """Estimate allelels based on the number of estimated allele changes for all possible alleles for a node without
-    known allele
+    equally_good = {}
 
-    First all alleleles for the starting node are tested, then the alleles are set a final time for the starting allele
-    with the lowest number of mutations
-    """
-    if len(needed_allele_changes) == 0:  # we know the full graph so skip this step
-        return
-    base_node = pedigree_marker_graph.get_base_node()
+    def choose(node, parent_state):
+        def total(s):
+            return cost[node][s] + (0 if parent_state is None else allele_distance(parent_state, s, expected, cache))
+        best = min(total(s) for s in states)
+        ties = [s for s in states if total(s) == best]
+        equally_good[node] = set(ties)
+        return parent_state if parent_state in ties else ties[0]
 
-    best_score = 1_000_000  # is close to the total number of mutations in the graph
-    best_allele = None
-    expected_allele_number = longest_allele_length(pedigree_marker_graph)
-
-    if base_node in needed_allele_changes:
-        alleles = needed_allele_changes[base_node]
-    else:
-        alleles = [base_node.allele]
-
-    # check all possible beginning alleles to see what gives the least score
-    for max_allele in alleles:
-        pedigree_marker_graph.add_allele(base_node, max_allele)
-        score = set_alleles(pedigree_marker_graph, needed_allele_changes, base_node, expected_allele_number)
-        if score < best_score:
-            best_score = score
-            best_allele = max_allele
-
-    pedigree_marker_graph.add_allele(base_node, best_allele)
-    score = set_alleles(pedigree_marker_graph, needed_allele_changes, base_node, expected_allele_number)
-    LOG.debug(f"At least {score} mutations are needed for this pedigree")
-
-
-@thread_termination.ThreadTerminable
-def set_alleles(
-    pedigree_marker_graph: "PedigreeMarkerGraph",
-    needed_allele_changes: Dict["PedigreeNode", Dict[mutation_diff.Locus, int]],
-    base_node: "PedigreeNode",
-    expected_allele_number: int
-) -> int:
-    """Set alleles for all nodes. For a node with unknown allele the following aproach is used to choose the allle:
-
-    Get the difference between the parent allelle and all possible child alleleles saved in needed_allele_changes. Then
-    simply choose the allele that needs the most allele changes minus the difference. We choose this allele to avoid
-    having to make all the allele changes that we would have to make staying on the parent allele.
-
-    A score is returned that indicates the minum number of mutations that need to be made given the alleles that
-    where set.
-    """
-    score = 0
-    next_nodes = [base_node]
-    while len(next_nodes) > 0:
-        new_next_nodes = []
-        for parent_node in next_nodes:
-            parent_allele = parent_node.allele
-            child_nodes = pedigree_marker_graph.get_children(parent_node)
-            for child_node in child_nodes:
-                if child_node not in needed_allele_changes:
-                    if child_node.allele is not None:
-                        difference = sum(mutation_diff.get_mutation_diff(parent_allele, child_node.allele,
-                                                                         expected_allele_number))
-                        score += difference
-                    continue
-                id_entry_child = needed_allele_changes[child_node]
-                path_scores = {}
-                all_zero = True  # if this remains true there is no difference from staying on the current allele
-                for child_allele in id_entry_child:
-                    difference = sum(mutation_diff.get_mutation_diff(parent_allele, child_allele,
-                                                                     expected_allele_number))
-                    # number of mutations that are avoided choosing this one
-                    avoided_mutations = id_entry_child[child_allele] - difference
-                    if avoided_mutations != 0:
-                        all_zero = False
-                    path_scores[child_allele] = avoided_mutations, difference
-                if not all_zero or len(path_scores) == 1:  # if only one possible allele might as well switch right now
-                    max_allele, take_score = max(path_scores.items(), key=lambda x: x[1][0])
-                    score += take_score[1]
-                    pedigree_marker_graph.add_allele(child_node, max_allele)
-                else:
-                    pedigree_marker_graph.add_allele(child_node, parent_allele)
-            new_next_nodes.extend(child_nodes)
-        next_nodes = new_next_nodes
-    return score
+    queue = [(root, None)]
+    while queue:
+        node, parent_state = queue.pop(0)
+        if node.allele is None:
+            state = choose(node, parent_state)
+            graph.add_allele(node, list(state))
+        else:
+            state = tuple(node.allele.components)
+        queue.extend((child, state) for child in graph.get_children(node) if informative[child])
+    LOG.debug(f"At least {min(cost[root].values()) if root in cost else typed_cost[root]} mutations are needed")
+    return equally_good
 
 
 @thread_termination.ThreadTerminable
@@ -653,8 +641,7 @@ def plot_pedigree(
                 if child_node.allele != parent_node.allele:
                     edge_color = get_edge_color(colors, allele_color_mapping, tuple(child_node.allele.components))
 
-                    distance = sum(mutation_diff.get_mutation_diff(parent_node.allele, child_node.allele,
-                                                                   expected_allele_number))
+                    distance = allele_distance(parent_node.allele, child_node.allele, expected_allele_number)
                     new_mutated_parents.append(child_node)
                     total_mutations += distance
                     dot.edge(parent_node.id, child_node.id, label=str(int(distance)), color=edge_color)
