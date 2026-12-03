@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 
-with open("README.rst") as readme:
+with open("README.md") as readme:
     long_description = readme.read()
 
 
@@ -26,6 +26,7 @@ setup(
     name='male_pedigree_toolbox',
     version=get_version(),
     long_description=long_description,
+    long_description_content_type="text/markdown",
     packages=find_packages(),
     url='https://github.com/genid/MalePedigreeToolbox.git',
 
