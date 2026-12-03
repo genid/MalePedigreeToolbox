@@ -10,7 +10,7 @@ a short overview of functionalities:
 * Number of mutations between all alleles for all markers in a pedigree.
 * Infer alleles and mutation events in pedigrees and draw these pedigrees.
 * Cluster alleles/individuals based on mutation distance between them
-* Simulate mutations based on marker mutation rates and use these simulations to train various machine learning models for the prediction of generational distance between individuals based on markers.
+* Calculate the probability of each generational distance between two individuals exactly from marker mutation rates.
 
 Contents
 --------
@@ -34,8 +34,6 @@ Contents
 
   * Generational distance prediction
 
-    * `Simulate data <#simulate-alleles-data-simulate-command-line-only>`_
-    * `Make models <#create-classification-models-from-simulated-data-make_models-command-line-only>`_
     * `Predict generational distance <#predict-generational-distance-predict>`_
 
 * `Full example <#full-example>`_
@@ -175,8 +173,8 @@ This always results in at least 2 files. Firstly, a full output file containing 
 between all individuals of a pedigree for all markers for each allele. Secondly, a summary output file that takes the mutations for
 all markers together and shows the number of mutations between all individuals of a pedigree. If a distance file was
 specified then a percentage of mutation is calculated for each number of meiosis present in the provided pedigrees. The -pf
-flag can be specified as well to generate a file that can be used to simulate data for creating machine learning models
-for the prediction of generational distance.
+flag can be specified as well to generate an input file for the
+`prediction <#predict-generational-distance-predict>`_ command.
 
 Infering pedigree mutation events (ped_mut_graph)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -249,55 +247,8 @@ Example command:
 Pedigree prediction functions
 -----------------------------
 
-These are a set of commands that can be used to generate models for the prediction of generational difference between
-based on the number of mutations one individual has compared to another.
-
-Simulate alleles data (simulate) (command line only)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. note::
-
-   Deprecated: ``simulate``, ``make_models`` and model based prediction (``-m``/``-pm``) will be removed in a future
-   release. ``mpt prediction --rates`` calculates the same probabilities exactly, without simulations or models.
-
-Simulate data for creating classification models based on mutation rates of markers. These mutation rates can be
-obtained from `ped_mut_graph <#infering-pedigree-mutation-events-ped_mut_graph>`_ or calculated yourself. For examples of mutation rates files and mutation rates for a number of marker combinations see the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`_ folder. This command
-generates data for the `make_models <#create-classification-models-from-simulated-data-make_models-command-line-only>`_
-command in order to have a sufficiently large dataset to create the models from. You can specify the number of
-generations and the number of inidividuals per generation that you want to simulate. Each generation is simulated
-independant from previous generations.
-
-Example command:
-
-.. code-block::
-
-   $ mpt simulate -i ./examples/Mutation_rates_for_simulations/rates_RMplex_2stepmodel.xlsx -o output_folder -n 10000 -g 50
-
-This will generate one file containing the simulated mutations for each marker of each individual
-over all generations. We recommend generating for at least 10.000 individuals per generation.
-
-Create classification models from simulated data (make_models) (command line only)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. note::
-
-   Deprecated: ``simulate``, ``make_models`` and model based prediction (``-m``/``-pm``) will be removed in a future
-   release. ``mpt prediction --rates`` calculates the same probabilities exactly, without simulations or models.
-
-Create classification models that predict a generational distance between 2 individuals of 1 till the number of
-simulated generations. There are a number of different models that can be chosen from. From our experience the best
-performing models are the multi-layer perceptron, support vector machines (SVM, scale very badly with large datasets) and
-linear discriminant analysis (LDA). Depending on the model this can run for quite a while. It is also advised to use a
-large number of cores if available to speed up the calculations.
-
-Example command (this command runs for a long time):
-
-.. code-block::
-
-   $ mpt make_models -i output_folder/simulation.csv -o output_folder -mt LDA -c -1
-
-This will create a pickled RandomizedSearchCV object containing the model. These can be used by the final component of
-these commands to predict the generational distance between individuals. Keep in mind that this command migth run for quite a while.
+Predict the generational distance between two individuals based on the number of mutations one individual has compared to
+another.
 
 Predict generational distance (predict)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -305,8 +256,7 @@ Predict generational distance (predict)
 Allows to predict the generational distance between one or more individuals based on the number of mutations between a
 sets of markers.
 
-The recommended way is the exact calculation: give the mutation rate file of your markers (same format as for
-``simulate``, see the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder) and the
+The recommended way is the exact calculation: give the mutation rate file of your markers (see the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder) and the
 largest generational distance you want to consider (``-g``, default 50). The probability of every distance from 1 to
 ``-g`` is calculated exactly from the mutation rates, assuming all distances are equally likely beforehand. Empty cells
 in the input file are treated as missing data and left out of the calculation for that pair. The column

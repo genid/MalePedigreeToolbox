@@ -1,9 +1,9 @@
 """
 Exact prediction of the generational distance between two men from their per-marker mutation counts.
 
-Uses the same mutation model as simulate_mutations.py (per copy and per meiosis: 0, +-1 or +-2 steps with
+Mutation model (the one the former simulate command used; per copy and per meiosis: 0, +-1 or +-2 steps with
 probabilities Prob_0/Prob_1/Prob_2; the absolute difference is recorded and copies of a multi-copy marker are
-summed; markers are independent), but computes P(counts | g) exactly instead of simulating and training a classifier.
+summed; markers are independent), P(counts | g) is computed exactly.
 With a uniform prior over 1..G the posterior is P(g | counts) = prod_m P(count_m | g) / sum over g.
 Missing (empty) cells are left out of the product, which is the exact way to marginalise them.
 """
@@ -39,7 +39,7 @@ def main(name_space):
 
 
 def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
-    """Read a mutation rate file (same format as for simulate) into {marker: [(p0, p1, p2) per copy]}."""
+    """Read a mutation rate file (columns Marker, Prob_0, Prob_1, Prob_2) into {marker: [(p0, p1, p2) per copy]}."""
     if path.suffix in (".xlsx", ".xls"):
         df = pd.read_excel(path)
     elif path.suffix == ".csv":
@@ -54,7 +54,7 @@ def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
         probs = (float(row.Prob_0), float(row.Prob_1), float(row.Prob_2))
         if min(probs) < 0 or not math.isclose(sum(probs), 1, abs_tol=1e-6):
             raise utility.MalePedigreeToolboxError(f"Probabilities of marker {row.Marker} must be >= 0 and sum to 1")
-        # copies of one marker are named <marker>_a, <marker>_b, ... (same convention as simulate)
+        # copies of one marker are named <marker>_a, <marker>_b, ... (as in examples/Mutation_rates_for_simulations)
         rates.setdefault(str(row.Marker).split("_")[0], []).append(probs)
     return rates
 

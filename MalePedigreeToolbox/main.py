@@ -119,14 +119,6 @@ def main(*arguments, is_gui=False):
         LOG.info("Loading libraries...")
         from MalePedigreeToolbox import run_it_all
         run_it_all.main(name_space)
-    elif name_space.subcommand == "simulate":
-        LOG.info("Loading libraries...")
-        from MalePedigreeToolbox.generational_distance_prediction import simulate_mutations
-        simulate_mutations.main(name_space)
-    elif name_space.subcommand == "make_models":
-        LOG.info("Loading libraries...")
-        from MalePedigreeToolbox.generational_distance_prediction import make_models
-        make_models.main(name_space)
     elif name_space.subcommand == "prediction":
         LOG.info("Loading libraries...")
         if name_space.rates is not None:
@@ -236,8 +228,6 @@ def get_argument_parser() -> argparse.ArgumentParser:
     add_infer_pedigree_mutations_parser(subparsers)
     add_dendogram_parser(subparsers)
     add_all_parser(subparsers)
-    add_simulation_parser(subparsers)
-    add_make_models_parser(subparsers)
     add_predict_parser(subparsers)
     return parser
 
@@ -373,69 +363,6 @@ def add_all_parser(subparsers):
                             action="store_true")
 
 
-def add_simulation_parser(subparsers):
-    simulation_parser = subparsers.add_parser("simulate",
-                                              help="[DEPRECATED, use 'prediction --rates'] "
-                                                   "Simulate data for creating classification models based on mutation"
-                                                   " rates of markers that are provided in a file. Data is simulated"
-                                                   " for a given number of generations and samples. All generations"
-                                                   " are independently simulated.")
-    simulation_parser.add_argument("-i", "--input", dest="input",
-                                   help="Excel or csv file containing mutation rates", metavar="FILE", required=True,
-                                   type=utility.check_in_file)
-    simulation_parser.add_argument("-o", "--outdir", dest="outdir",
-                                   help="Output directory for all files", metavar="PATH",
-                                   required=True,
-                                   type=lambda path: utility.check_create_out_folder(path, force=FORCE))
-
-    simulation_parser.add_argument("-n", "--num_sim",
-                                   help="Number of simulations/samples simulated per generation",
-                                   metavar="INT", required=True, type=int)
-
-    simulation_parser.add_argument("-g", "--generations", help="Number of generations to simulate",
-                                   metavar="INT", required=True, type=int)
-
-
-def add_make_models_parser(subparsers):
-    make_models_parser = subparsers.add_parser("make_models",
-                                               help="[DEPRECATED, use 'prediction --rates'] "
-                                                    "Create one or more machine learning models for mutation rates."
-                                                    " Models can be tested with a number of different hyper parameter "
-                                                    "Keep in mind that making these models can take quite alot of time"
-                                                    " depending on the complexity of the model and the size of the "
-                                                    "input data set.")
-    make_models_parser.add_argument("-i", "--input", dest="input",
-                                    help="Csv file formatted in the way that the 'simulate' command outputs its files. "
-                                         "Keep in mind that files that are too small (< 10.000 observations) will leed"
-                                         " to very poor models.",
-                                    metavar="FILE", required=True, type=utility.check_in_file)
-    make_models_parser.add_argument("-o", "--outdir", dest="outdir",
-                                    help="Output directory for all files", metavar="FOLDER", required=True,
-                                    type=lambda path: utility.check_create_out_folder(path, force=FORCE))
-    make_models_parser.add_argument("-mt", "--model_types",
-                                    help="The different types of models to create a predictor for. The predictor is "
-                                         "always a classifier.",
-                                    choices=["KNN", "LDA", "logistic", "QDA", "RF", "Gaussian", "MLP", "SVM", "MLP2"],
-                                    required=True, nargs="+")
-    make_models_parser.add_argument("-cv", "--cv_splits",
-                                    help="Cross validation splits. Leaf one out cross validation is not supported. In "
-                                         "total as many final models as cv splits will be created. If 1 is provided a "
-                                         "single 80/20 split will be used. Default = 5.",
-                                    default=5, type=int, metavar="INT(OPTIONAL)")
-    make_models_parser.add_argument("-hpc", "--hyper_parameter_choices",
-                                    help="The total number of times random parameters will be rolled from a predefined"
-                                         " parameter space. Default = 1000.", default=1000, type=int,
-                                    metavar="INT(OPTIONAL)")
-    make_models_parser.add_argument("-pcv", "--parameter_cv",
-                                    help="Cross validation used for hyper parameter tuning of each model. A randomized"
-                                         " search is used for the tuning. Default = 2.", default=2, type=int,
-                                    metavar="INT(OPTIONAL)")
-    make_models_parser.add_argument("-c", "--cpus",
-                                    help="The number of cpu's to use when calculating models. Use -1 to use all "
-                                         "available cpu's. Default = 1", default=1, type=int,
-                                    metavar="INT(OPTIONAL)")
-
-
 def add_predict_parser(subparsers):
     predict_parser = subparsers.add_parser("prediction",
                                            help="Predict the generational distance between 2 individuals based on the "
@@ -447,7 +374,7 @@ def add_predict_parser(subparsers):
                                      "instead.", metavar="FILE", required=True,
                                 type=utility.check_in_file)
     predict_parser.add_argument("-r", "--rates",
-                                help="Mutation rate file (same format as for the simulate command). When given, the "
+                                help="Mutation rate file (see examples/Mutation_rates_for_simulations). When given, the "
                                      "generational distance is calculated exactly from these rates and no model is "
                                      "needed. Missing values in the input file are left out of the calculation.",
                                 metavar="FILE", type=utility.check_in_file, default=None)
