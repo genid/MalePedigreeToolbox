@@ -511,6 +511,7 @@ def mpt_gui(arguments=None):
     parser.add_argument("--port", type=int, default=None, help="Port for the local server (default: chosen freely)")
     parser.add_argument("--no-show", action="store_true", help="Do not open a browser (with --browser)")
     args = parser.parse_args(arguments)
+    utility.use_bundled_graphviz()
     native = not args.browser
     if native:
         try:
@@ -525,4 +526,6 @@ def mpt_gui(arguments=None):
 
 
 if __name__ in {"__main__", "__mp_main__"}:
+    import multiprocessing
+    multiprocessing.freeze_support()  # the frozen app starts worker and window processes from its own executable
     mpt_gui()

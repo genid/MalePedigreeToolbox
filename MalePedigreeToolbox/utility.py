@@ -147,3 +147,20 @@ def module_dir(outdir, folder: str) -> Path:
 def run_name(name_space) -> str:
     """The run name that output files start with; default the output folder's name."""
     return sanitize_string(getattr(name_space, "run_name", None) or Path(name_space.outdir).resolve().name)
+
+
+def use_bundled_graphviz():
+    """In the release builds Graphviz (for the pedigree pictures) is shipped in a 'graphviz' folder next to the
+    program; put it first on the PATH. Without that folder (pip install) the system Graphviz is used."""
+    import sys
+    base = Path(getattr(sys, "_MEIPASS", "")) / "graphviz"
+    if not getattr(sys, "frozen", False) or not base.is_dir():
+        return
+    windows = (base / "Library").is_dir()  # conda layout on Windows: Library/bin
+    bin_dir = base / "Library" / "bin" if windows else base / "bin"
+    os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+    os.environ["GVBINDIR"] = str(bin_dir if windows else base / "lib" / "graphviz")  # the plugins
+    fonts = (base / "Library" if windows else base) / "etc" / "fonts"
+    if fonts.is_dir():
+        os.environ["FONTCONFIG_PATH"] = str(fonts)
+        os.environ["FONTCONFIG_FILE"] = str(fonts / "fonts.conf")

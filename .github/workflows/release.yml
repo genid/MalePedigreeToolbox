@@ -1,0 +1,145 @@
+# Builds the desktop app and the command-line program for Windows, macOS and Linux.
+# - Run by hand (Actions tab -> Release builds -> Run workflow): builds and tests, files are kept as workflow artifacts.
+# - Pushing a tag v*: the same, plus a DRAFT GitHub release with all files (published by hand after checking).
+name: Release builds
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest   # Apple silicon
+            name: macos
+          - os: ubuntu-22.04   # older glibc, so the AppImage runs on most Linux systems
+            name: linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Graphviz (pedigree pictures) from conda-forge: a self-contained folder that is shipped with the program
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: graphviz
+          create-args: graphviz
+          init-shell: none
+
+      - name: Locate Graphviz
+        run: |
+          GV="$(micromamba env list | awk '$1=="graphviz"{print $NF}')"
+          [ -d "$GV" ] || GV="$MAMBA_ROOT_PREFIX/envs/graphviz"
+          if [ "${{ matrix.name }}" = windows ]; then GV="$(cygpath -w "$GV")"; DOT="$GV/Library/bin/dot.exe"; else DOT="$GV/bin/dot"; fi
+          "$DOT" -c   # register the plugins
+          "$DOT" -V
+          echo "MPT_GRAPHVIZ_DIR=$GV" >> "$GITHUB_ENV"
+          dirname "$DOT" >> "$GITHUB_PATH"   # for the tests; the built program uses its own copy
+
+      - name: Linux libraries for the desktop window
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-shape0 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2 libfuse2
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . pyinstaller
+          if [ "${{ matrix.name }}" = linux ]; then python -m pip install "pywebview[qt]" PyQt6 PyQt6-WebEngine qtpy; fi
+
+      - name: Tests
+        run: |
+          python -m pip install pytest
+          python -m pytest -q MalePedigreeToolbox/tests
+
+      - name: Build with PyInstaller
+        run: python -m PyInstaller -y packaging/mpt.spec
+
+      # The built program on the example data, with the system PATH emptied, so only the bundled Graphviz can be used
+      - name: Test the built program
+        run: |
+          if [ "${{ matrix.name }}" = windows ]; then CLI=dist/mpt/mpt.exe; else CLI=dist/mpt/mpt; fi
+          env PATH="/usr/bin:/bin" "$CLI" -f all -t examples/Mutation_rate_example/tgf \
+            -af examples/Mutation_rate_example/Alleles_example.csv -o smoke -n smoke -pf
+          ls -R smoke | head -50
+          test -s smoke/pairwise_mutations/smoke_mutations_per_pair.csv
+          test -n "$(find smoke/pedigree_mutations -name '*.pdf' -size +1k)"
+          "$CLI" -f prediction -i smoke/pairwise_mutations/smoke_mutations_per_pair.csv \
+            -r MalePedigreeToolbox/default_panels/RMplex.csv -o smoke -n smoke
+          test -s smoke/meiotic_distance/smoke_meiotic_distance.csv
+
+      - name: Package (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Compress-Archive -Path dist/MalePedigreeToolbox -DestinationPath release/MalePedigreeToolbox-windows-portable.zip
+          Compress-Archive -Path dist/mpt -DestinationPath release/mpt-cli-windows.zip
+          $version = (Select-String -Path MalePedigreeToolbox/__init__.py -Pattern '"(.+)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging/installer.iss
+          Move-Item packaging/Output/MalePedigreeToolbox-windows-setup.exe release/
+
+      - name: Package (macOS)
+        if: matrix.name == 'macos'
+        run: |
+          mkdir -p release dmg
+          cp -R dist/MalePedigreeToolbox.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Male Pedigree Toolbox" -srcfolder dmg -ov -format UDZO release/MalePedigreeToolbox-macos.dmg
+          tar -czf release/mpt-cli-macos.tar.gz -C dist mpt
+
+      - name: Package (Linux)
+        if: matrix.name == 'linux'
+        run: |
+          mkdir -p release
+          APPDIR=MalePedigreeToolbox.AppDir
+          mkdir -p $APPDIR/usr
+          cp -R dist/MalePedigreeToolbox $APPDIR/usr/app
+          cp MalePedigreeToolbox/gui/assets/icon.png $APPDIR/malepedigreetoolbox.png
+          printf '%s\n' '#!/bin/sh' 'HERE="$(dirname "$(readlink -f "$0")")"' 'exec "$HERE/usr/app/MalePedigreeToolbox" "$@"' > $APPDIR/AppRun
+          chmod +x $APPDIR/AppRun
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Male Pedigree Toolbox' 'Exec=MalePedigreeToolbox' \
+            'Icon=malepedigreetoolbox' 'Categories=Science;' > $APPDIR/malepedigreetoolbox.desktop
+          curl -sL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run $APPDIR release/MalePedigreeToolbox-linux.AppImage
+          tar -czf release/mpt-cli-linux.tar.gz -C dist mpt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: release/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Male Pedigree Toolbox ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: release/*

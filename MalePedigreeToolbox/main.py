@@ -48,6 +48,7 @@ class CustomArgParser(argparse.ArgumentParser):
 def command_line_main():
     """Called from the if __name__ == __main__"""
     multiprocessing.freeze_support()  # worker processes in the frozen (PyInstaller) executable
+    utility.use_bundled_graphviz()
     # make sure to set certain values that are only applicable when calling script directly
     thread_termination.disable_thread_termination()
     global RUNNING_GUI
