@@ -255,6 +255,11 @@ based on the number of mutations one individual has compared to another.
 Simulate alleles data (simulate) (command line only)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+.. note::
+
+   Deprecated: ``simulate``, ``make_models`` and model based prediction (``-m``/``-pm``) will be removed in a future
+   release. ``mpt prediction --rates`` calculates the same probabilities exactly, without simulations or models.
+
 Simulate data for creating classification models based on mutation rates of markers. These mutation rates can be
 obtained from `ped_mut_graph <#infering-pedigree-mutation-events-ped_mut_graph>`_ or calculated yourself. For examples of mutation rates files and mutation rates for a number of marker combinations see the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`_ folder. This command
 generates data for the `make_models <#create-classification-models-from-simulated-data-make_models-command-line-only>`_
@@ -273,6 +278,11 @@ over all generations. We recommend generating for at least 10.000 individuals pe
 
 Create classification models from simulated data (make_models) (command line only)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. note::
+
+   Deprecated: ``simulate``, ``make_models`` and model based prediction (``-m``/``-pm``) will be removed in a future
+   release. ``mpt prediction --rates`` calculates the same probabilities exactly, without simulations or models.
 
 Create classification models that predict a generational distance between 2 individuals of 1 till the number of
 simulated generations. There are a number of different models that can be chosen from. From our experience the best
@@ -293,7 +303,25 @@ Predict generational distance (predict)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Allows to predict the generational distance between one or more individuals based on the number of mutations between a
-sets of markers. There are a number of pre-computed models that can be used for a few standard sets of markers. The
+sets of markers.
+
+The recommended way is the exact calculation: give the mutation rate file of your markers (same format as for
+``simulate``, see the `Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder) and the
+largest generational distance you want to consider (``-g``, default 50). The probability of every distance from 1 to
+``-g`` is calculated exactly from the mutation rates, assuming all distances are equally likely beforehand. Empty cells
+in the input file are treated as missing data and left out of the calculation for that pair. The column
+``markers used`` shows how many markers each prediction is based on.
+
+.. code-block::
+
+   $ mpt prediction -r ./examples/Mutation_rates_for_simulations/rates_YFP_RMplex_2stepmodel.xlsx -g 30 -i ./examples/example_predict.csv -o output_folder
+
+.. note::
+
+   Deprecated: ``simulate``, ``make_models`` and model based prediction (``-m``/``-pm``) will be removed in a future
+   release. ``mpt prediction --rates`` calculates the same probabilities exactly, without simulations or models.
+
+There are a number of pre-computed models that can be used for a few standard sets of markers. The
 following marker sets have pre-computed models:
 
 

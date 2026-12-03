@@ -53,6 +53,8 @@ LOG = logging.getLogger("mpt")
 
 
 def main(name_space: "argparse.Namespace"):
+    LOG.warning("The make_models command is deprecated: 'mpt prediction --rates' calculates the generational "
+                "distance exactly without models. It will be removed in a future release.")
     LOG.info("Starting with making models")
     df = pd.read_csv(name_space.input)
     chosen_models = name_space.model_types

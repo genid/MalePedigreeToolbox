@@ -119,9 +119,11 @@ def main(name_space: "argparse.Namespace"):
         LOG.error("You can not both define a custom model and predefined model")
         raise utility.MalePedigreeToolboxError("You can not both define a custom model and predefined model")
     if model_path is None and predefined_model_name is None:
-        LOG.error("Either a custom model has to be specified or a predefined model should be chosen.")
-        raise utility.MalePedigreeToolboxError("Either a custom model has to be specified or a predefined model should"
-                                               " be chosen.")
+        LOG.error("Either a mutation rate file (--rates), a custom model or a predefined model has to be given.")
+        raise utility.MalePedigreeToolboxError("Either a mutation rate file (--rates), a custom model or a predefined"
+                                               " model has to be given.")
+    LOG.warning("Model based prediction (--model/--predefined_model) is deprecated: use --rates for an exact "
+                "calculation. It will be removed in a future release.")
     if model_path is not None and training_input_file is None:
         LOG.error("When providing a custom model the training data has to be provided to guarantee correct input"
                   " value order")

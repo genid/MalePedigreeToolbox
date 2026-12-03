@@ -19,6 +19,8 @@ SIMULATE_FILE = "simulation.csv"
 
 def main(name_space):
     """Main starting function"""
+    LOG.warning("The simulate command is deprecated: 'mpt prediction --rates' calculates the generational distance "
+                "exactly without simulations. It will be removed in a future release.")
     LOG.info("started with simulating mutations.")
     mut_rates = name_space.input
     outdir = name_space.outdir

@@ -39,7 +39,8 @@ predict_frame = Frame(
          sg.Combo(values=["RMPLEX", "PPY23", "YFP", "PPY23_RMPLEX", "YFP_RMPLEX", "YFORGEN", "YFORGEN_RMPLEX"],
                   key="model_choice_pr", readonly=True, default_value='RMPLEX', size=(18, 1))],
         [sg.Text(
-            "Select a pre-made prediction model, or select a custom model below.", size=(LINE_LENGTH, 2))],
+            "Deprecated, use mutation rates above. Select a pre-made prediction model, or select a custom model "
+            "below.", size=(LINE_LENGTH, 2))],
         [TextLabel("Custom model (optional)"),
             sg.InputText(key="custom_model_pr", size=(HALFWAY_START_NR, 1)),
             sg.FileBrowse(key="custom_model_pr")],

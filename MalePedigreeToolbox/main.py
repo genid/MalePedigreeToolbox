@@ -375,7 +375,8 @@ def add_all_parser(subparsers):
 
 def add_simulation_parser(subparsers):
     simulation_parser = subparsers.add_parser("simulate",
-                                              help="Simulate data for creating classification models based on mutation"
+                                              help="[DEPRECATED, use 'prediction --rates'] "
+                                                   "Simulate data for creating classification models based on mutation"
                                                    " rates of markers that are provided in a file. Data is simulated"
                                                    " for a given number of generations and samples. All generations"
                                                    " are independently simulated.")
@@ -397,7 +398,8 @@ def add_simulation_parser(subparsers):
 
 def add_make_models_parser(subparsers):
     make_models_parser = subparsers.add_parser("make_models",
-                                               help="Create one or more machine learning models for mutation rates."
+                                               help="[DEPRECATED, use 'prediction --rates'] "
+                                                    "Create one or more machine learning models for mutation rates."
                                                     " Models can be tested with a number of different hyper parameter "
                                                     "Keep in mind that making these models can take quite alot of time"
                                                     " depending on the complexity of the model and the size of the "
@@ -454,7 +456,7 @@ def add_predict_parser(subparsers):
                                      "distances from 1 up to this number are considered equally likely beforehand.",
                                 metavar="INT", type=int, default=50)
     predict_parser.add_argument("-m", "--model",
-                                help="A path leading to a joblib dumped model. Instead of this parameter you can "
+                                help="[DEPRECATED, use --rates] A path leading to a joblib dumped model. Instead of this parameter you can "
                                      "also choose one of the precalculated models see --predefined_models. Warning: model files are "
                                      "loaded with pickle and can execute code; only use model files from trusted sources.",
                                 metavar="PATH/STR", type=utility.check_in_file, default=None)
@@ -464,7 +466,8 @@ def add_predict_parser(subparsers):
                                      " be specified when using the --model option.",
                                 metavar="FILE", type=utility.check_in_file, default=None)
     predict_parser.add_argument("-pm", "--predefined_model",
-                                help="Choose an already calculated model based on a 5 million datapoints dataset. "
+                                help="[DEPRECATED, use --rates] "
+                                     "Choose an already calculated model based on a 5 million datapoints dataset. "
                                      "The names of the models refer to sets of markers used when creating the models."
                                      " If you want to know if your set applies to a model try it out and an error will"
                                      " be raised if not all required markers are present.",
