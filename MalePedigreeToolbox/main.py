@@ -300,7 +300,7 @@ def add_dendogram_parser(subparsers):
                                                   " The dendrograms can be weighted by providing a file with the"
                                                   " mutation rates of the included Y-STRs.")
     dendogram_parser.add_argument("-fm", "--full_marker_csv", help="The file containing full mutation "
-                                                                   "differentiations (-fo / full_out.csv)"
+                                                                   "differentiations (<allele file>_mutations_full.csv)"
                                                                    " generated with the mut_diff command",
                                   required=True, metavar="FILE", type=utility.check_in_file)
     dendogram_parser.add_argument("-mr", "--mutation_rates", help="A csv file with two colums containing the marker"

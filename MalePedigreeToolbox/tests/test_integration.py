@@ -23,19 +23,20 @@ class Test(TestCase):
         output_dir = TEMP_OUT_DIR / 'test_outdir'
         command = f'mpt -f -ll silent distances -t "{TEST_FILE_DIR / "small_TGFs"}" -o "{output_dir}"'
         run_command(command)
-        self.assertTrue(confirm_files_exist(output_dir / "distances.csv"))
-        self.assertTrue(confirm_lines_equal(output_dir / "distances.csv", TEST_FILE_DIR / 'expected_distance_out.csv'))
+        self.assertTrue(confirm_files_exist(output_dir / "small_TGFs_distances.csv"))
+        self.assertTrue(confirm_lines_equal(output_dir / "small_TGFs_distances.csv", TEST_FILE_DIR / 'expected_distance_out.csv'))
 
     def test_mutation_diff_command(self):
         output_dir = TEMP_OUT_DIR / 'test_outdir'
         command = f'mpt -f -ll silent pairwise_mutation -af "{TEST_FILE_DIR / "alleles_small.csv"}" -df ' \
                   f'"{TEST_FILE_DIR / "distances_mut_diff_test.csv"}" -o "{output_dir}"'
         run_command(command)
-        self.assertTrue(confirm_files_exist(output_dir / "full_out.csv", output_dir / "summary_out.csv",
-                                            output_dir / "differentiation_out.csv"))
-        self.assertTrue(confirm_columns_equal(output_dir / "full_out.csv", TEST_FILE_DIR / "expected_fo.csv", [0]))
-        self.assertTrue(confirm_columns_equal(output_dir / "summary_out.csv", TEST_FILE_DIR / "expected_so.csv", [0]))
-        self.assertTrue(confirm_lines_equal(output_dir / "differentiation_out.csv", TEST_FILE_DIR / "expected_do.csv"))
+        self.assertTrue(confirm_files_exist(output_dir / "alleles_small_mutations_full.csv",
+                                            output_dir / "alleles_small_mutations_summary.csv",
+                                            output_dir / "alleles_small_differentiation.csv"))
+        self.assertTrue(confirm_columns_equal(output_dir / "alleles_small_mutations_full.csv", TEST_FILE_DIR / "expected_fo.csv", [0]))
+        self.assertTrue(confirm_columns_equal(output_dir / "alleles_small_mutations_summary.csv", TEST_FILE_DIR / "expected_so.csv", [0]))
+        self.assertTrue(confirm_lines_equal(output_dir / "alleles_small_differentiation.csv", TEST_FILE_DIR / "expected_do.csv"))
 
     def test_infer_pedigree_mutations(self):
         output_dir = TEMP_OUT_DIR / 'test_outdir'
@@ -69,16 +70,16 @@ class Test(TestCase):
         command = f'mpt -f -ll silent dendrograms -c opt -fm "{TEST_FILE_DIR / "expected_fo.csv"}" ' \
                   f'-mr "{TEST_FILE_DIR / "marker_rates.csv"}" -o "{output_dir}"'
         run_command(command)
-        self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_dendogram_clusters.txt"),
+        self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_dendrogram_clusters.txt"),
                         "no clusters file")
-        self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_predicted_dendogram.pdf"),
+        self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_dendrogram.pdf"),
                         "no dendrogram image file")
-        self.assertTrue(confirm_lines_equal(output_dir / "Draulans" / "Draulans_dendogram_clusters.txt",
+        self.assertTrue(confirm_lines_equal(output_dir / "Draulans" / "Draulans_dendrogram_clusters.txt",
                                             TEST_FILE_DIR / "expected_dendrogram_clusters.txt"))
         # the viewer file has the same clusters as the text file
         import json
         tree = json.loads((output_dir / "Draulans" / "Draulans_dendrogram.json").read_text())
-        blocks = (output_dir / "Draulans" / "Draulans_dendogram_clusters.txt").read_text().strip().split("\n\n")
+        blocks = (output_dir / "Draulans" / "Draulans_dendrogram_clusters.txt").read_text().strip().split("\n\n")
         for block in blocks:
             header, *members = block.strip().splitlines()
             for name in members:
@@ -90,9 +91,11 @@ class Test(TestCase):
         command = f'mpt -f -ll silent all -c opt -t "{TEST_FILE_DIR / "infer_pedigree_tgfs"}" -af ' \
                   f'"{TEST_FILE_DIR / "infer_ped_mut_alleles.csv"}" -o "{output_dir}"'
         run_command(command)
-        self.assertTrue(confirm_files_exist(output_dir / "differentiation_out.csv", output_dir / "distances.csv",
-                                            output_dir / "full_out.csv", output_dir / "summary_out.csv",
-                                            output_dir / "total_mutations.csv"))
+        self.assertTrue(confirm_files_exist(output_dir / "infer_ped_mut_alleles_differentiation.csv",
+                                            output_dir / "infer_pedigree_tgfs_distances.csv",
+                                            output_dir / "infer_ped_mut_alleles_mutations_full.csv",
+                                            output_dir / "infer_ped_mut_alleles_mutations_summary.csv",
+                                            output_dir / "infer_ped_mut_alleles_pedigree_mutations.csv"))
         for name, expected in [["chained_mutations", ["6", "2"]],
                                ["correct_split", ["10", "7"]],
                                ["correct_start_allele", ["4", "4"]],
@@ -103,12 +106,12 @@ class Test(TestCase):
                 self.assertTrue(confirm_files_exist(out_folder / f"{name}_mutations.csv",
                                                     out_folder / f"pedigree_{name}_all_marker_edge_info.csv",
                                                     out_folder / f"pedigree_{name}_all_markers.pdf",
-                                                    out_folder / f"{name}_dendogram_clusters.txt",
-                                                    out_folder / f"{name}_predicted_dendogram.pdf"))
+                                                    out_folder / f"{name}_dendrogram_clusters.txt",
+                                                    out_folder / f"{name}_dendrogram.pdf"))
             else:
                 self.assertTrue(confirm_files_exist(out_folder / f"{name}_mutations.csv",
                                                     out_folder / f"pedigree_{name}_all_marker_edge_info.csv",
                                                     out_folder / f"pedigree_{name}_all_markers.pdf",
                                                     out_folder / f"pedigree_{name}_marker_marker1.pdf",
-                                                    out_folder / f"{name}_dendogram_clusters.txt",
-                                                    out_folder / f"{name}_predicted_dendogram.pdf"))
+                                                    out_folder / f"{name}_dendrogram_clusters.txt",
+                                                    out_folder / f"{name}_dendrogram.pdf"))

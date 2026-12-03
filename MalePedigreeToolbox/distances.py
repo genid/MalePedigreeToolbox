@@ -20,7 +20,12 @@ if TYPE_CHECKING:
 
 
 LOG = logging.getLogger("mpt")
-DISTANCE_FILE_NAME = "distances.csv"
+DISTANCE_SUFFIX = "_distances.csv"
+
+
+def output_name(tgf_folder) -> str:
+    """<TGF folder name>_distances.csv"""
+    return Path(tgf_folder).absolute().name + DISTANCE_SUFFIX
 
 
 @thread_termination.ThreadTerminable
@@ -37,7 +42,7 @@ def main(name_space: "argparse.Namespace"):
             continue
         else:
             all_distances.append((distances, file.name))
-    write_results(all_distances, outdir)
+    write_results(all_distances, outdir / output_name(name_space.tgf_folder))
 
 
 @thread_termination.ThreadTerminable
@@ -124,12 +129,12 @@ def get_distances(
     return distances
 
 
-def write_results(all_distances, outdir):
+def write_results(all_distances, out_file):
     distance_text = "File,From,To,Distance\n"
     for distances, file in all_distances:
         for distance in distances:
             distance_text += f"{file.replace('.tgf', '')},{distance[0]},{distance[1]},{distance[2]}\n"
 
-    with open(outdir / DISTANCE_FILE_NAME, "w") as f:
+    with open(out_file, "w") as f:
         f.write(distance_text[:-1])  # remove the last newline
     LOG.info("Finished calculating pairwise distances")

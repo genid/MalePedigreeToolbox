@@ -170,8 +170,11 @@ Example command:
 
 .. code-block::
 
-   $ mpt pairwise_mutation -af ./examples/Mutation_rate_example/Alleles_example.csv -df output_folder/distances.csv -o output_folder -pf
+   $ mpt pairwise_mutation -af ./examples/Mutation_rate_example/Alleles_example.csv -df output_folder/tgf_distances.csv -o output_folder -pf
 
+Output files are named after the input: for ``Alleles_example.csv`` they are
+``Alleles_example_mutations_full.csv``, ``Alleles_example_mutations_summary.csv``,
+``Alleles_example_differentiation.csv`` (with ``-df``) and ``Alleles_example_mutations_per_pair.csv`` (with ``-pf``).
 This always results in at least 2 files. Firstly, a full output file containing the number of mutations that occured
 between all individuals of a pedigree for all markers for each allele. Secondly, a summary output file that takes the mutations for
 all markers together and shows the number of mutations between all individuals of a pedigree. If a distance file was
@@ -230,11 +233,11 @@ Example command:
 
 .. code-block::
 
-   $ mpt dendrograms -fm output_folder/full_out.csv -mr ./examples/Dendrogram_pedigree_example/example_mutation_rate.csv -o output_folder
+   $ mpt dendrograms -fm output_folder/Alleles_example_mutations_full.csv -mr ./examples/Dendrogram_pedigree_example/example_mutation_rate.csv -o output_folder
 
 This will produce a dendrogram (PDF) for each pedigree present in the full
 mutation distances file. The PDF gets wider with the number of men, so names stay readable when zooming in on large
-pedigrees. Besides that text files are provided that contain the clusters, in order to easily get all the individuals of a certain cluster.
+pedigrees (``<pedigree>_dendrogram.pdf``). Besides that text files are provided that contain the clusters, in order to easily get all the individuals of a certain cluster.
 
 Run all the above commands in tandem (all)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -277,3 +280,6 @@ The input file can be generated from an alleles file with the ``-pf`` option of 
 .. code-block::
 
    $ mpt prediction -r ./examples/Mutation_rates_for_simulations/rates_YFP_RMplex_2stepmodel.xlsx -g 30 -i ./examples/example_predict.csv -o output_folder
+
+The result is named after the input file, e.g. ``example_predict_generational_distance.csv`` (an input
+``Alleles_example_mutations_per_pair.csv`` gives ``Alleles_example_generational_distance.csv``).

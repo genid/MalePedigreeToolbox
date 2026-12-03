@@ -1,6 +1,7 @@
 from typing import Union, Tuple, List, Dict, Any, TYPE_CHECKING, Set, Optional
 from math import isclose, ceil
 from collections import defaultdict
+from pathlib import Path
 import pandas as pd
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -17,10 +18,15 @@ if TYPE_CHECKING:
 
 
 LOG: logging.Logger = logging.getLogger("mpt")
-SUMMARY_OUT: str = "summary_out.csv"
-FULL_OUT: str = "full_out.csv"
-DIFFERENTIATION_OUT: str = "differentiation_out.csv"
-PREDICT_OUT: str = "predict_out.csv"
+# output files are named <allele file name><suffix>
+SUMMARY_SUFFIX: str = "_mutations_summary.csv"
+FULL_SUFFIX: str = "_mutations_full.csv"
+DIFFERENTIATION_SUFFIX: str = "_differentiation.csv"
+PER_PAIR_SUFFIX: str = "_mutations_per_pair.csv"
+
+
+def output_name(alleles_file, suffix: str) -> str:
+    return Path(alleles_file).stem + suffix
 
 
 class Locus:
@@ -631,7 +637,7 @@ def main(name_space):
         LOG.error(f"Unsupported file type .{alleles_file.suffix} for the alleles file.")
         raise utility.MalePedigreeToolboxError(f"Unsupported file type .{alleles_file.suffix}"
                                                f" for the alleles file.")
-    run(alleles_df, distance_file, outdir, include_predict_file)
+    run(alleles_df, distance_file, outdir, include_predict_file, Path(alleles_file).stem)
 
 
 @thread_termination.ThreadTerminable
@@ -673,9 +679,10 @@ def run(
     alleles_df: pd.DataFrame,
     distance_file: "Path",
     outdir: "Path",
-    include_predict_file: bool
+    include_predict_file: bool,
+    base: str = "alleles"
 ):
-
+    """base: name the output files start with (the allele file name)"""
     alleles_list_dict = alleles_df.to_dict('records')
 
     if len(alleles_list_dict) == 0:
@@ -742,7 +749,7 @@ def run(
             LOG.info(f"Calculation progress: {round(5 * total)}%...")
             prev_total = total
 
-    with open(outdir / FULL_OUT, "w") as f:
+    with open(outdir / (base + FULL_SUFFIX), "w") as f:
         allele_header_section = ','.join([f"Allele_{index + 1}" for index in range(longest_allele)])
         header = f"Pedigree,From,To,Marker,{allele_header_section},Total\n"
         f.write(header)
@@ -752,7 +759,7 @@ def run(
             lst[5] = ','.join(map(str, lst[5]))
             f.write(','.join(map(str, lst)) + "\n")
 
-    with open(outdir / SUMMARY_OUT, "w") as f:
+    with open(outdir / (base + SUMMARY_SUFFIX), "w") as f:
         f.write(f",Pedigree,From,To,Total\n")
         for index, (key, value) in enumerate(total_mutation_dict.items()):
             pedigree, from_, to = key
@@ -763,12 +770,12 @@ def run(
         LOG.info("Started with summarising and writing meiosis differentiation rates to file")
         try:
             distance_dict = read_distance_file(distance_file)
-            write_differentiation_rates(all_information_list, distance_dict, outdir / DIFFERENTIATION_OUT)
+            write_differentiation_rates(all_information_list, distance_dict, outdir / (base + DIFFERENTIATION_SUFFIX))
         except Exception as e:
             LOG.warning(f"Failed to calculate differentiation rates with the following error message: {str(e)}")
 
     if include_predict_file:
-        with open(outdir / PREDICT_OUT, "w") as f:
+        with open(outdir / (base + PER_PAIR_SUFFIX), "w") as f:
             f.write(f"sample,{','.join(markers)}\n")
             for key, marker_dict in predict_samples_dict.items():
                 f.write('_'.join(key) + ",")

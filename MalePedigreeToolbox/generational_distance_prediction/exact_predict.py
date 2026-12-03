@@ -24,7 +24,14 @@ from MalePedigreeToolbox import utility
 from MalePedigreeToolbox import thread_termination
 
 LOG = logging.getLogger("mpt")
-OUT_FILE = "exact_predictions.csv"
+OUT_SUFFIX = "_generational_distance.csv"
+PER_PAIR_SUFFIX = "_mutations_per_pair"  # stem ending of the pairwise_mutation file, dropped from the output name
+
+
+def output_name(input_file) -> str:
+    """Alleles_mutations_per_pair.csv -> Alleles_generational_distance.csv"""
+    stem = Path(input_file).stem
+    return stem[:-len(PER_PAIR_SUFFIX)] + OUT_SUFFIX if stem.endswith(PER_PAIR_SUFFIX) else stem + OUT_SUFFIX
 
 matplotlib.use('Agg')
 
@@ -41,7 +48,8 @@ def main(name_space):
     df = read_input_file(name_space.input)
     rates = read_rates(Path(name_space.rates))
     probabilities, markers_used = predict(df, rates, max_generations)
-    write_predictions(probabilities, df.index, Path(name_space.outdir), OUT_FILE, name_space.plots,
+    write_predictions(probabilities, df.index, Path(name_space.outdir), output_name(name_space.input),
+                      name_space.plots,
                       extra_columns={"markers used": markers_used})
     LOG.info("Finished with exact prediction")
 
@@ -200,7 +208,7 @@ def write_predictions(
     """Write a table of per-generation probabilities (columns 1..G) with probability ranges and optional plots."""
     if user_wants_plots:
         LOG.info("Started with generating plots")
-        create_plots(output_dir, pred_df, list(samples))
+        create_plots(output_dir / file_name.replace(".csv", "_plots.pdf"), pred_df, list(samples))
 
     LOG.info("Estimating probability ranges")
     _99_age_ranges, _95_age_ranges, _85_age_ranges = caclulate_probability_ranges(pred_df)
@@ -239,11 +247,11 @@ def caclulate_probability_ranges(pred_df):
 
 
 @thread_termination.ThreadTerminable
-def create_plots(outdir: Path, pred_df: pd.DataFrame, samples: List[str]):
+def create_plots(plot_file: Path, pred_df: pd.DataFrame, samples: List[str]):
     x_values = list(range(1, len(pred_df.columns) + 1))
 
     prev_total = 0
-    with PdfPages(outdir / "plots.pdf") as pdf:
+    with PdfPages(plot_file) as pdf:
         for index, (_, prediction) in enumerate(pred_df.iterrows()):
 
             _85_indexes, _85_total, _95_indexes, _95_total, _99_indexes, _99_total = \

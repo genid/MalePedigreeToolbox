@@ -51,15 +51,15 @@ overwritten. A log of the run (`.log`) is written here too.
     "dist_file": """
 **Number of meioses between the men of each pair.**
 
-**Where from:** `distances.csv`, made by **Pairwise distances** from the TGF files.
+**Where from:** `<TGF folder>_distances.csv`, made by **Pairwise distances** from the TGF files.
 
 **Format:** columns pedigree, sample 1, sample 2, distance (meioses).
 
-**If left empty:** no `differentiation_out.csv` (the share of pairs that differ, per number of meioses) is written;
+**If left empty:** no `<allele file>_differentiation.csv` (the share of pairs that differ, per number of meioses) is written;
 the other results are the same.
 """,
     "prediction_file": """
-**Also write `predict_out.csv`:** one row per pair of men with the number of mutations per marker.
+**Also write `<allele file>_mutations_per_pair.csv`:** one row per pair of men with the number of mutations per marker.
 
 This file is the input of **Generational distance**, which estimates how many generations separate each pair.
 """,
@@ -71,7 +71,7 @@ in the tables do not depend on this.
     "full_marker_csv": """
 **Mutations per pair and marker.**
 
-**Where from:** `full_out.csv`, made by **Pairwise mutations** (or **Full analysis**).
+**Where from:** `<allele file>_mutations_full.csv`, made by **Pairwise mutations** (or **Full analysis**).
 """,
     "mutation_rates": """
 **Weigh markers by their mutation rate.** A mutation in a slowly mutating marker says more about distance than one in
@@ -99,7 +99,8 @@ If off, only the PDF pictures are written.
     "input": """
 **Mutations per pair of men**, the pairs whose generational distance you want to know.
 
-**Where from:** `predict_out.csv`, made by **Pairwise mutations** with *Write prediction input file* on.
+**Where from:** `<allele file>_mutations_per_pair.csv`, made by **Pairwise mutations** with *Write prediction input
+file* on.
 You can also make it yourself.
 
 **Format:** CSV or TSV. First column the pair name, then one column per marker with the number of mutations

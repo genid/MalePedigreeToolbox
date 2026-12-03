@@ -1,5 +1,5 @@
 """
-Interactive view of exact_predictions.csv: a table of pairs; selecting pairs plots their probability per generation.
+Interactive view of <name>_generational_distance.csv: a table of pairs; selecting pairs plots their probability per generation.
 
 One pair: bars with the 85/95/99% ranges shaded and the most likely distance marked. Several pairs: one line each.
 """

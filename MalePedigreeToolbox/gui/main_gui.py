@@ -25,7 +25,8 @@ from MalePedigreeToolbox import __version__, main, thread_termination
 from MalePedigreeToolbox.gui import panels
 from MalePedigreeToolbox.gui.dendrogram_viewer import dendrogram_viewer
 from MalePedigreeToolbox.gui.prediction_viewer import prediction_viewer
-from MalePedigreeToolbox.generational_distance_prediction.exact_predict import OUT_FILE as PREDICTION_FILE
+from MalePedigreeToolbox import distances, mutation_diff
+from MalePedigreeToolbox.generational_distance_prediction.exact_predict import OUT_SUFFIX as PREDICTION_SUFFIX
 from MalePedigreeToolbox.gui.help_texts import HELP
 
 # ---- command metadata -------------------------------------------------------------------------------------------
@@ -43,11 +44,16 @@ PAGES = [  # (subcommand, title, icon)
 TREE_SUFFIX = "_dendrogram.json"
 RATE_OPTIONS = {"rates", "mutation_rates"}  # filled in from the active panel instead of a file field
 SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir"}  # filled in once, reused on the other pages
-NEXT_STEP = {  # output file name -> (page, option) it is the input of
-    "distances.csv": ("pairwise_mutation", "dist_file"),
-    "full_out.csv": ("dendrograms", "full_marker_csv"),
-    "predict_out.csv": ("prediction", "input"),
+NEXT_STEP = {  # output file name ending -> (page, option) it is the input of
+    distances.DISTANCE_SUFFIX: ("pairwise_mutation", "dist_file"),
+    mutation_diff.FULL_SUFFIX: ("dendrograms", "full_marker_csv"),
+    mutation_diff.PER_PAIR_SUFFIX: ("prediction", "input"),
 }
+
+
+def next_step(path: Path):
+    """(page, option) the file is an input of, or None."""
+    return next((target for suffix, target in NEXT_STEP.items() if path.name.endswith(suffix)), None)
 PAGE_TITLES = {name: title for name, title, _ in PAGES}
 ASSETS = Path(__file__).parent / "assets"
 NAVY, BLUE = "#082444", "#016DC6"  # logo colours
@@ -292,8 +298,8 @@ def file_browser(files: list, outdir: Path, shared: dict, go):
     ui.label(f"Results ({len(files)} files)").classes("text-h6")
     with ui.row().classes("items-center"):
         for path in files:
-            if path.name in NEXT_STEP:
-                page, option = NEXT_STEP[path.name]
+            if next_step(path):
+                page, option = next_step(path)
                 ui.button(f"Use {path.name} in {PAGE_TITLES[page]}", icon="arrow_forward",
                           on_click=lambda p=path, pg=page, o=option: (shared.__setitem__(o, str(p)), go(pg))) \
                     .props("outline no-caps")
@@ -325,11 +331,11 @@ def file_browser(files: list, outdir: Path, shared: dict, go):
                     if path.parent != outdir:
                         ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
             items.append((item, path))
-    select(next((p for p in files if p.name.endswith(TREE_SUFFIX) or p.name == PREDICTION_FILE), files[0]))
+    select(next((p for p in files if p.name.endswith((TREE_SUFFIX, PREDICTION_SUFFIX))), files[0]))
 
 
 def file_icon(path: Path) -> str:
-    if path.name.endswith(TREE_SUFFIX) or path.name == PREDICTION_FILE:
+    if path.name.endswith((TREE_SUFFIX, PREDICTION_SUFFIX)):
         return "insights"
     suffix = path.suffix.lower()
     if suffix in TABLE_SUFFIXES:
@@ -347,7 +353,7 @@ def show_file(path: Path):
     try:
         if path.name.endswith(TREE_SUFFIX):
             dendrogram_viewer(path)
-        elif path.name == PREDICTION_FILE:
+        elif path.name.endswith(PREDICTION_SUFFIX):
             prediction_viewer(path)
         elif suffix in TABLE_SUFFIXES:
             df = pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",")

@@ -104,7 +104,7 @@ def main(name_space):
         if total != prev_total:
             LOG.info(f"Calculation progress: {round(5 * total)}%...")
             prev_total = total
-    write_marker_mutations(all_marker_mutation_dict, output_folder / f"total_mutations.csv")
+    write_marker_mutations(all_marker_mutation_dict, output_folder / f"{Path(alleles_file).stem}_pedigree_mutations.csv")
 
     LOG.info("Finished calculating mutations from pedigrees")
 
