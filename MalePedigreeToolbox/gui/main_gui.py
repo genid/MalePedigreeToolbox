@@ -23,6 +23,7 @@ from nicegui import app, ui
 
 from MalePedigreeToolbox import __version__, main, thread_termination
 from MalePedigreeToolbox.gui import panels
+from MalePedigreeToolbox.gui.dendrogram_viewer import dendrogram_viewer
 from MalePedigreeToolbox.gui.help_texts import HELP
 
 # ---- command metadata -------------------------------------------------------------------------------------------
@@ -34,8 +35,10 @@ PAGES = [  # (subcommand, title, icon)
     ("pedigree_mutation", "Pedigree mutations", "family_restroom"),
     ("dendrograms", "Dendrograms", "schema"),
     ("prediction", "Generational distance", "timeline"),
+    ("viewer", "Dendrogram viewer", "zoom_in"),  # not a command: opens earlier dendrogram results
     ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
+TREE_SUFFIX = "_dendrogram.json"
 RATE_OPTIONS = {"rates", "mutation_rates"}  # filled in from the active panel instead of a file field
 SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir"}  # filled in once, reused on the other pages
 NEXT_STEP = {  # output file name -> (page, option) it is the input of
@@ -310,12 +313,14 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                             if path.parent != outdir:
                                 ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
                     items.append((item, path))
-            select(files[0])
+            select(next((p for p in files if p.name.endswith(TREE_SUFFIX)), files[0]))
 
     run_button.on_click(start)
 
 
 def file_icon(path: Path) -> str:
+    if path.name.endswith(TREE_SUFFIX):
+        return "zoom_in"
     suffix = path.suffix.lower()
     if suffix in TABLE_SUFFIXES:
         return "table_chart"
@@ -330,7 +335,9 @@ def show_file(path: Path):
         ui.button("Open", icon="open_in_new", on_click=lambda p=path: open_with_system(p)).props("flat dense")
     suffix = path.suffix.lower()
     try:
-        if suffix in TABLE_SUFFIXES:
+        if path.name.endswith(TREE_SUFFIX):
+            dendrogram_viewer(path)
+        elif suffix in TABLE_SUFFIXES:
             df = pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",")
             if len(df) > MAX_TABLE_ROWS:
                 ui.label(f"Showing the first {MAX_TABLE_ROWS} of {len(df)} rows.").classes("text-caption")
@@ -352,6 +359,39 @@ def show_file(path: Path):
             ui.label("No preview for this file type; use Open.").classes("text-grey-7")
     except Exception as e:  # a broken output file must not break the app
         ui.label(f"Could not show this file: {e}").classes("text-negative")
+
+
+def viewer_page(container, shared: dict):
+    """Open the dendrograms of an earlier Dendrograms or Full analysis output folder."""
+    with container:
+        ui.label("Open the dendrograms of an earlier Dendrograms or Full analysis run.").classes("text-body2 opacity-80")
+        with ui.row().classes("w-full items-center no-wrap"):
+            folder = ui.input("Output folder of that run", value=shared.get("outdir")).classes("grow") \
+                .props("clearable")
+            ui.button(icon="folder_open", on_click=lambda: pick_path(folder, True)).props("flat round") \
+                .tooltip("Browse")
+        pedigree = ui.select({}, label="Pedigree", with_input=True, on_change=lambda e: show(e.value)).classes("w-72")
+        area = ui.column().classes("w-full")
+
+    def scan():
+        path = Path(folder.value or "")
+        trees = sorted(path.rglob(f"*{TREE_SUFFIX}")) if folder.value and path.is_dir() else []
+        pedigree.set_options({str(t): t.name[:-len(TREE_SUFFIX)] for t in trees})
+        pedigree.value = str(trees[0]) if trees else None
+        if folder.value and not trees:
+            area.clear()
+            with area:
+                ui.label("No dendrograms found here. Run Dendrograms or Full analysis first (dendrograms made "
+                         "before version 2.0 cannot be opened).").classes("text-grey-7")
+
+    def show(tree):
+        area.clear()
+        if tree:
+            with area:
+                dendrogram_viewer(Path(tree))
+
+    folder.on_value_change(lambda _: scan())
+    scan()
 
 
 def root():
@@ -396,6 +436,8 @@ def root():
             ui.label(title).classes("text-h5")
         if subcommand == "panels":
             panels.panels_page(content, panels_changed)
+        elif subcommand == "viewer":
+            viewer_page(content, shared)
         else:
             sub, description = parsers[subcommand]
             with content:
