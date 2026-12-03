@@ -205,10 +205,21 @@ def predict_model(
     y_pred_proba = model.predict_proba(x_test)
     pred_df = pd.DataFrame(y_pred_proba)
     pred_df = pred_df.rename(columns={index: index + 1 for index in range(len(pred_df.columns))})
+    write_predictions(pred_df, df_test.index, output_dir, f"{model_name}_predictions.csv", user_wants_plots)
 
+
+def write_predictions(
+    pred_df: pd.DataFrame,
+    samples,
+    output_dir: Path,
+    file_name: str,
+    user_wants_plots: bool,
+    extra_columns: Union[dict, None] = None
+):
+    """Write a table of per-generation probabilities (columns 1..G) with probability ranges and optional plots."""
     if user_wants_plots:
         LOG.info("Started with generating plots")
-        create_plots(output_dir, pred_df, df_test.index)
+        create_plots(output_dir, pred_df, list(samples))
 
     LOG.info("Estimating probability ranges")
     _99_age_ranges, _95_age_ranges, _85_age_ranges = caclulate_probability_ranges(pred_df)
@@ -216,10 +227,12 @@ def predict_model(
     pred_df["85 prob. range"] = _85_age_ranges
     pred_df["95 prob. range"] = _95_age_ranges
     pred_df["99 prob. range"] = _99_age_ranges
-    pred_df.insert(loc=0, column="sample", value=list(df_test.index))
+    for name, values in (extra_columns or {}).items():
+        pred_df[name] = values
+    pred_df.insert(loc=0, column="sample", value=list(samples))
 
     LOG.info("Started writing final prediction table.")
-    pred_df.to_csv((output_dir / f"{model_name}_predictions.csv"))
+    pred_df.to_csv((output_dir / file_name))
 
 
 @thread_termination.ThreadTerminable
