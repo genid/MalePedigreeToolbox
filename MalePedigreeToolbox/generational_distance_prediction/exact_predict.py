@@ -249,7 +249,7 @@ def create_plots(plot_file: Path, pred_df: pd.DataFrame, samples: List[str]):
         for index, (_, prediction) in enumerate(pred_df.iterrows()):
 
             _85_indexes, _85_total, _95_indexes, _95_total, _99_indexes, _99_total = \
-                get_ranges(prediction, x_values[-1] - 1)
+                get_ranges(prediction, x_values[-1])
             fig = plt.figure(num=1, clear=True)
             plt.plot(x_values, prediction)
 
@@ -261,18 +261,10 @@ def create_plots(plot_file: Path, pred_df: pd.DataFrame, samples: List[str]):
                 name1 = "name1"
                 name2 = "name2"
 
-            plt.fill(
-                [_99_indexes[0] + 1, *list(range(_99_indexes[0] + 1, _99_indexes[1] + 2)), _99_indexes[1] + 1],
-                [0, *prediction[_99_indexes[0]:_99_indexes[1] + 1], 0],
-                label=f"{_99_total}% ci. ({_99_indexes[0] + 1}-{_99_indexes[1] + 1})")
-            plt.fill(
-                [_95_indexes[0] + 1, *list(range(_95_indexes[0] + 1, _95_indexes[1] + 2)), _95_indexes[1] + 1],
-                [0, *prediction[_95_indexes[0]:_95_indexes[1] + 1], 0],
-                label=f"{_95_total}% ci. ({_95_indexes[0] + 1}-{_95_indexes[1] + 1})")
-            plt.fill(
-                [_85_indexes[0] + 1, *list(range(_85_indexes[0] + 1, _85_indexes[1] + 2)), _85_indexes[1] + 1],
-                [0, *prediction[_85_indexes[0]:_85_indexes[1] + 1], 0],
-                label=f"{_85_total}% ci. ({_85_indexes[0] + 1}-{_85_indexes[1] + 1})")
+            # (start, end): 0-based start and exclusive end, so the generations are start+1 .. end as in the table
+            for (start, end), total in ((_99_indexes, _99_total), (_95_indexes, _95_total), (_85_indexes, _85_total)):
+                plt.fill([start + 1, *range(start + 1, end + 1), end], [0, *prediction[start:end], 0],
+                         label=f"{total}% ci. ({start + 1}-{end})")
 
             plt.title(f"Likelyhood of generational distance between {name1} and {name2} for pedigree {pedigree}")
             plt.xlabel("Number of generations apart")
