@@ -721,7 +721,8 @@ def run(
                 continue
             optimal_mutations, _ = get_optimal_nr_mutations(all_allele_pairs, pair_name_mapping,
                                                             longest_allele_per_pedigree_marker[pedigree][marker])
-            for mutations, (sample1, sample2) in zip(optimal_mutations, sample_combs):
+            # only the pairs that have this marker were compared, so pair the results with those
+            for mutations, (sample1, sample2) in zip(optimal_mutations, all_allele_pairs):
                 longest_allele = max(longest_allele, len(mutations))
                 sum_mutations = sum(mutations)
                 all_information_list.append([len(all_information_list), pedigree, sample1, sample2, marker,
@@ -771,7 +772,8 @@ def run(
             f.write(f"sample,{','.join(markers)}\n")
             for key, marker_dict in predict_samples_dict.items():
                 f.write('_'.join(key) + ",")
-                f.write(','.join(str(marker_dict[marker]) if marker in marker_dict else "0" for marker in markers))
+                # an empty cell marks a marker that is missing for this pair (not zero mutations)
+                f.write(','.join(str(marker_dict[marker]) if marker in marker_dict else "" for marker in markers))
                 f.write("\n")
     LOG.info("Finished calculating differentiation rates.")
 

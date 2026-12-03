@@ -313,3 +313,20 @@ class TestMutationDiff(TestCase):
         l2 = [58.2, 61, 64]
         mapping = {"l1": l1, "l2": l2}
         self.assertListEqual(mutation_diff.get_optimal_nr_mutations([("l1", "l2")], mapping, 4)[0],  [[0, 2, 0, 3]])
+
+
+class TestMissingMarker(TestCase):
+
+    def test_missing_marker_in_prediction_file(self):
+        # M2 is missing for B: only A-C is compared (1 mutation); A-B and B-C must be empty, not 0 or shifted
+        import tempfile
+        from pathlib import Path
+        import pandas as pd
+        alleles = pd.DataFrame({"Pedigree": ["P"] * 5, "Sample": ["A", "B", "C", "A", "C"],
+                                "Marker": ["M1", "M1", "M1", "M2", "M2"], "Allele_1": [10, 12, 15, 20, 21]})
+        with tempfile.TemporaryDirectory() as tmp:
+            mutation_diff.run(alleles, None, Path(tmp), True)
+            result = pd.read_csv(Path(tmp) / mutation_diff.PREDICT_OUT, index_col=0)
+        self.assertEqual(result.loc[["P_A_B", "P_A_C", "P_B_C"], "M1"].tolist(), [2, 5, 3])
+        self.assertTrue(pd.isna(result.loc["P_A_B", "M2"]) and pd.isna(result.loc["P_B_C", "M2"]))
+        self.assertEqual(result.loc["P_A_C", "M2"], 1)
