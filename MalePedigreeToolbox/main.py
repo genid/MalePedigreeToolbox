@@ -442,7 +442,8 @@ def add_predict_parser(subparsers):
                                 type=utility.check_in_file)
     predict_parser.add_argument("-m", "--model",
                                 help="A path leading to a joblib dumped model. Instead of this parameter you can "
-                                     "also choose one of the precalculated models see --predefined_models",
+                                     "also choose one of the precalculated models see --predefined_models. Warning: model files are "
+                                     "loaded with pickle and can execute code; only use model files from trusted sources.",
                                 metavar="PATH/STR", type=utility.check_in_file, default=None)
     predict_parser.add_argument("-tf", "--training_file",
                                 help="The file that was used to train the data, to make sure that the order of the"

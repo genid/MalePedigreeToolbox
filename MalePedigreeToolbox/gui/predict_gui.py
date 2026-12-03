@@ -33,8 +33,9 @@ predict_frame = Frame(
             sg.InputText(key="custom_model_pr", size=(HALFWAY_START_NR, 1)),
             sg.FileBrowse(key="custom_model_pr")],
         [sg.Text(
-            "A path leading to a joblib dumped model. If a custom model is provided the model choice is ignored",
-            size=(LINE_LENGTH, 1)
+            "A path leading to a joblib dumped model. If a custom model is provided the model choice is ignored. "
+            "Model files can execute code when loaded: only use models from trusted sources.",
+            size=(LINE_LENGTH, 2)
         )],
         [TextLabel("Training file (optional)"),
          sg.InputText(key="training_file_pr", size=(HALFWAY_START_NR, 1)),

@@ -315,3 +315,9 @@ Example command with a pre-defined model:
 
    $ mpt predict -pm YFP_RMPLEX -i ./examples/example_predict.csv -o output_folder
 
+
+.. warning::
+
+   Custom models given with ``-m``/``--model`` are loaded with ``joblib.load``, which uses Python's pickle format.
+   Loading a model file can execute arbitrary code, so only use model files you created yourself or that come from a
+   source you trust.
