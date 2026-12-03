@@ -24,6 +24,17 @@ predict_frame = Frame(
             "the pairwise_mutation command instead.",
             size=(LINE_LENGTH, 2)
         )],
+        [TextLabel("Mutation rates (opt)"),
+         sg.InputText(key="rates_pr", size=(HALFWAY_START_NR, 1)),
+         sg.FileBrowse(key="rates_pr")],
+        [sg.Text(
+            "Recommended. Mutation rate file (same format as for simulations). When given, the distance is "
+            "calculated exactly and the model options below are ignored. Empty cells count as missing data.",
+            size=(LINE_LENGTH, 2)
+        )],
+        [TextLabel("Max generations"),
+         sg.InputText(key="generations_pr", default_text="50", size=(8, 1))],
+        [sg.Text("Largest generational distance considered when using mutation rates.", size=(LINE_LENGTH, 1))],
         [TextLabel("Prediction model (opt)"),
          sg.Combo(values=["RMPLEX", "PPY23", "YFP", "PPY23_RMPLEX", "YFP_RMPLEX", "YFORGEN", "YFORGEN_RMPLEX"],
                   key="model_choice_pr", readonly=True, default_value='RMPLEX', size=(18, 1))],
