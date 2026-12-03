@@ -50,5 +50,5 @@ setup(
         ],
     },
     include_package_data=True,
-    package_data={"MalePedigreeToolbox": ["gui/assets/*"]},
+    package_data={"MalePedigreeToolbox": ["gui/assets/*", "default_panels/*.csv"]},
 )

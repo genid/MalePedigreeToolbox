@@ -22,6 +22,7 @@ import pandas as pd
 from nicegui import app, ui
 
 from MalePedigreeToolbox import __version__, main, thread_termination
+from MalePedigreeToolbox.gui import panels
 
 # ---- command metadata -------------------------------------------------------------------------------------------
 
@@ -32,7 +33,9 @@ PAGES = [  # (subcommand, title, icon)
     ("pedigree_mutation", "Pedigree mutations", "family_restroom"),
     ("dendrograms", "Dendrograms", "schema"),
     ("prediction", "Generational distance", "timeline"),
+    ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
+RATE_OPTIONS = {"rates", "mutation_rates"}  # options that accept a panel file
 ASSETS = Path(__file__).parent / "assets"
 NAVY, BLUE = "#082444", "#016DC6"  # logo colours
 TABLE_SUFFIXES = {".csv", ".tsv"}
@@ -140,6 +143,10 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                                                 format="%d" if action.type is int else None).classes("w-64") \
                     .tooltip(help_text)
             else:
+                if action.dest in RATE_OPTIONS:
+                    ui.select(panels.panel_names(), label="Panel (fills in the rate file below)", clearable=True,
+                              on_change=lambda e, d=action.dest: fields[d].set_value(
+                                  str(panels.panel_path(e.value)) if e.value else None)).classes("w-72")
                 with ui.row().classes("w-full items-center no-wrap"):
                     field = ui.input(label_of(action), value=action.default if isinstance(action.default, str)
                                      and action.default not in ("0", "no_value") else None) \
@@ -317,10 +324,14 @@ def root():
 
     def show(subcommand: str, title: str):
         content.clear()
-        sub, description = parsers[subcommand]
         with content:
             ui.label(title).classes("text-h5")
-            command_form(subcommand, sub, description)
+        if subcommand == "panels":
+            panels.panels_page(content)
+        else:
+            sub, description = parsers[subcommand]
+            with content:
+                command_form(subcommand, sub, description)
         for item, name in menu_items:
             item.classes(add="mpt-active text-primary" if name == subcommand else "",
                          remove="" if name == subcommand else "mpt-active text-primary")
