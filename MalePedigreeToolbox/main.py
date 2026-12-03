@@ -370,7 +370,9 @@ def add_predict_parser(subparsers):
                                      "instead.", metavar="FILE", required=True,
                                 type=utility.check_in_file)
     predict_parser.add_argument("-r", "--rates",
-                                help="Mutation rate file with columns Marker, Prob_0, Prob_1 and Prob_2 (see "
+                                help="Mutation rate file with one row per marker and columns Marker, Copies "
+                                     "(optional, default 1) and Prob_0, Prob_1, Prob_2 (probability of no, a one-step "
+                                     "and a two-step mutation of the whole marker; see "
                                      "examples/Mutation_rates_for_simulations). The generational distance is "
                                      "calculated exactly from these rates. Missing values in the input file are left "
                                      "out of the calculation.",

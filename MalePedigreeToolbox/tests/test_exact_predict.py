@@ -40,3 +40,30 @@ class TestExactPredict(TestCase):
         self.assertEqual(used, [1, 2])
         np.testing.assert_allclose(probabilities.iloc[0], only_m1.iloc[0])
         np.testing.assert_allclose(probabilities.sum(axis=1), 1)
+
+
+class TestReadRates(TestCase):
+
+    def read(self, df):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rates.csv"
+            df.to_csv(path, index=False)
+            return exact_predict.read_rates(path)
+
+    def test_multi_copy_conversion_matches_matchy(self):
+        # MatchY: DYF1000 all-copy rate 0.0359 with 4 copies -> per-copy 1 - (1 - 0.0359) ** 0.25 = 0.009098
+        rates = self.read(pd.DataFrame({"Marker": ["DYF1000", "DYS19"], "Copies": [4, 1],
+                                        "Prob_0": [1 - 0.0359, 0.99], "Prob_1": [0.0359 * 0.94, 0.0097],
+                                        "Prob_2": [0.0359 * 0.06, 0.0003]}))
+        self.assertEqual(len(rates["DYF1000"]), 4)
+        p0, p1, p2 = rates["DYF1000"][0]
+        self.assertAlmostEqual(1 - p0, 0.0090984, places=6)
+        self.assertAlmostEqual(p2 / (p1 + p2), 0.06)  # two-step share kept
+        np.testing.assert_allclose(rates["DYS19"], [(0.99, 0.0097, 0.0003)])  # single copy unchanged
+
+    def test_old_per_copy_layout_is_used_as_is(self):
+        rates = self.read(pd.DataFrame({"Marker": ["M_a", "M_b"], "Prob_0": [0.99, 0.99], "Prob_1": [0.01, 0.01],
+                                        "Prob_2": [0.0, 0.0]}))
+        np.testing.assert_allclose(rates["M"], [(0.99, 0.01, 0.0)] * 2)

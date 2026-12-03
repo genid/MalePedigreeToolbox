@@ -28,8 +28,8 @@ predict_frame = Frame(
          sg.InputText(key="rates_pr", size=(HALFWAY_START_NR, 1)),
          sg.FileBrowse(key="rates_pr")],
         [sg.Text(
-            "Mutation rate file with columns Marker, Prob_0, Prob_1 and Prob_2. The distance is calculated "
-            "exactly from these rates. Empty cells in the input file count as missing data.",
+            "Mutation rate file: one row per marker with columns Marker, Copies and Prob_0, Prob_1, Prob_2. The "
+            "distance is calculated exactly from these rates. Empty cells in the input file count as missing data.",
             size=(LINE_LENGTH, 2)
         )],
         [TextLabel("Max generations"),

@@ -2,7 +2,7 @@
 Exact prediction of the generational distance between two men from their per-marker mutation counts.
 
 Mutation model (the one the former simulate command used; per copy and per meiosis: 0, +-1 or +-2 steps with
-probabilities Prob_0/Prob_1/Prob_2; the absolute difference is recorded and copies of a multi-copy marker are
+per-copy probabilities derived from the marker rates, see read_rates; the absolute difference is recorded and copies of a multi-copy marker are
 summed; markers are independent), P(counts | g) is computed exactly.
 With a uniform prior over 1..G the posterior is P(g | counts) = prod_m P(count_m | g) / sum over g.
 Missing (empty) cells are left out of the product, which is the exact way to marginalise them.
@@ -47,7 +47,13 @@ def main(name_space):
 
 
 def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
-    """Read a mutation rate file (columns Marker, Prob_0, Prob_1, Prob_2) into {marker: [(p0, p1, p2) per copy]}."""
+    """Read a mutation rate file into {marker: [(p0, p1, p2) per copy]}.
+
+    Current layout: one row per marker with columns Marker, Copies (optional, default 1) and Prob_0/Prob_1/Prob_2, the
+    probabilities of no, a one-step and a two-step mutation of the whole marker per meiosis. As in MatchY, the
+    all-copy rate mu is converted to a per-copy rate 1 - (1 - mu) ** (1 / copies); the two-step share is kept.
+    Old layout: one row per copy (<marker>_a, <marker>_b, ...) holding per-copy probabilities; read as is.
+    """
     if path.suffix in (".xlsx", ".xls"):
         df = pd.read_excel(path)
     elif path.suffix == ".csv":
@@ -57,14 +63,38 @@ def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
     missing = {"Marker", "Prob_0", "Prob_1", "Prob_2"} - set(df.columns)
     if missing:
         raise utility.MalePedigreeToolboxError(f"Mutation rate file misses the column(s) {', '.join(sorted(missing))}")
+    old_layout = df.Marker.astype(str).str.contains("_").any()
+    if old_layout and "Copies" in df.columns:
+        raise utility.MalePedigreeToolboxError("Mutation rate file mixes a Copies column with per-copy rows "
+                                               "(<marker>_a, ...). Use one row per marker with a Copies column.")
+    if old_layout:
+        LOG.warning("Mutation rate file has one row per copy (<marker>_a, ...). This layout is outdated: give one row "
+                    "per marker with its all-copy rates and a Copies column. Rows are used as per-copy rates.")
     rates = {}
     for row in df.itertuples():
         probs = (float(row.Prob_0), float(row.Prob_1), float(row.Prob_2))
         if min(probs) < 0 or not math.isclose(sum(probs), 1, abs_tol=1e-6):
             raise utility.MalePedigreeToolboxError(f"Probabilities of marker {row.Marker} must be >= 0 and sum to 1")
-        # copies of one marker are named <marker>_a, <marker>_b, ... (as in examples/Mutation_rates_for_simulations)
-        rates.setdefault(str(row.Marker).split("_")[0], []).append(probs)
+        if old_layout:
+            rates.setdefault(str(row.Marker).split("_")[0], []).append(probs)
+            continue
+        copies = 1 if "Copies" not in df.columns or pd.isna(row.Copies) else row.Copies
+        if float(copies) < 1 or not float(copies).is_integer():
+            raise utility.MalePedigreeToolboxError(f"Copies of marker {row.Marker} must be a whole number >= 1")
+        if str(row.Marker) in rates:
+            raise utility.MalePedigreeToolboxError(f"Marker {row.Marker} is listed more than once")
+        rates[str(row.Marker)] = [per_copy_probabilities(*probs, int(copies))] * int(copies)
     return rates
+
+
+def per_copy_probabilities(p0: float, p1: float, p2: float, copies: int) -> Tuple[float, float, float]:
+    """Per-copy (p0, p1, p2) from all-copy probabilities, as in MatchY: mu_copy = 1 - (1 - mu_all) ** (1 / copies)."""
+    mu_all = p1 + p2
+    if mu_all == 0:
+        return 1.0, 0.0, 0.0
+    mu_copy = 1 - (1 - mu_all) ** (1 / copies)
+    two_step_share = p2 / mu_all
+    return 1 - mu_copy, mu_copy * (1 - two_step_share), mu_copy * two_step_share
 
 
 def copy_distribution(p0: float, p1: float, p2: float, generations: int) -> np.ndarray:

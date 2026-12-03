@@ -253,11 +253,16 @@ Predict generational distance (predict)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Calculates the probability of each generational distance between two individuals from the number of mutations between
-them for a set of markers. Give the mutation rate file of your markers (columns ``Marker``, ``Prob_0``, ``Prob_1`` and
-``Prob_2``; copies of multi-copy markers as ``<marker>_a``, ``<marker>_b``, ...; see the
-`Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder for rate files of common marker
-sets) and the largest generational distance you want to consider (``-g``, default 50). The probability of every
-distance from 1 to ``-g`` is calculated exactly from the mutation rates, assuming all distances are equally likely
+them for a set of markers. Give the mutation rate file of your markers and the largest generational distance you want
+to consider (``-g``, default 50). The rate file has one row per marker with the columns ``Marker``, ``Copies`` (number of
+copies of the marker, optional, default 1) and ``Prob_0``, ``Prob_1`` and ``Prob_2``: the probability per meiosis of no
+mutation, a one-step and a two-step mutation of the marker as a whole. As in MatchY, the mutation rate of a multi-copy
+marker is converted to a rate per copy with ``1 - (1 - rate) ^ (1 / copies)``, keeping the share of two-step
+mutations. Rate files of common marker sets are in the
+`Mutation_rates_for_simulations <./examples/Mutation_rates_for_simulations>`__ folder. Older rate files with one row
+per copy (``<marker>_a``, ``<marker>_b``, ...) are still accepted and read as per-copy rates.
+
+The probability of every distance from 1 to ``-g`` is calculated exactly from the mutation rates, assuming all distances are equally likely
 beforehand. Empty cells in the input file are treated as missing data and left out of the calculation for that pair.
 The column ``markers used`` shows how many markers each prediction is based on.
 
