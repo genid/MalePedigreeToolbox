@@ -42,7 +42,7 @@ setup(
         "Topic :: Scientific/Engineering :: Bio-Informatics",
     ],
     install_requires=required,
-    python_requires=">=3.6",
+    python_requires=">=3.11",
     entry_points={
         'console_scripts': [
             'mpt=MalePedigreeToolbox.main:main',

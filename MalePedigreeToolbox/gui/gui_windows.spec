@@ -1,13 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 
+import os
+import nicegui
+
 block_cipher = None
+# the GUI needs NiceGUI's web assets next to the executable
+NICEGUI_DATA = (os.path.dirname(nicegui.__file__), 'nicegui')
 
 
 a = Analysis(['main_gui.py'],
              pathex=['..'],
              binaries=[],
-             datas=[('../Graphviz', 'Graphviz')],
+             datas=[('../Graphviz', 'Graphviz'), NICEGUI_DATA],
              hiddenimports=["sklearn.neighbors._partition_nodes"],
              hookspath=[],
              hooksconfig={},

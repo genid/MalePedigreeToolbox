@@ -1,245 +1,351 @@
-# library imports
-import tempfile
+"""
+Male Pedigree Toolbox graphical interface (NiceGUI).
 
-import PySimpleGUI as sg
-from pathlib import Path
-import sys
+The forms are generated from the command line parser in main.py, so every command and option of the CLI is available
+here with the same names, defaults and help texts. A command runs in a background thread through main.main(); its log
+is shown live and the files it writes are shown in the app afterwards (tables, figures) or can be opened directly.
+
+Run with `mpt_gui` (own desktop window) or `mpt_gui --browser` (in the web browser, e.g. when no desktop window
+backend is available).
+"""
+
+import argparse
 import os
-from threading import Thread
+import subprocess
+import sys
+import time
 import traceback
+from pathlib import Path
+from threading import Thread
 
-# own imports
-from MalePedigreeToolbox.gui import distance_gui
-from MalePedigreeToolbox.gui import mutation_differentiation_gui
-from MalePedigreeToolbox.gui import infer_pedigree_mutations_gui
-from MalePedigreeToolbox.gui import predict_pedigrees_gui
-from MalePedigreeToolbox.gui import all_gui
-from MalePedigreeToolbox.gui import predict_gui
+import pandas as pd
+from nicegui import app, ui
 
-from MalePedigreeToolbox.gui import gui_parts
-from MalePedigreeToolbox.gui.gui_constants import LINE_LENGTH
+from MalePedigreeToolbox import __version__, main, thread_termination
 
-from MalePedigreeToolbox import thread_termination
-from MalePedigreeToolbox import main
-from MalePedigreeToolbox import __version__
+# ---- command metadata -------------------------------------------------------------------------------------------
 
-sg.theme("Lightgrey1")
-
-# in case runnign from the exe
-if getattr(sys, 'frozen', False):
-    user_execute_file_path = Path(os.path.dirname(sys.executable))
-elif __file__:
-    user_execute_file_path = Path(os.getcwd())
-else:
-    raise SystemExit("Can not find application path.")
+PAGES = [  # (subcommand, title, icon)
+    ("all", "Full analysis", "auto_awesome"),
+    ("distances", "Pairwise distances", "account_tree"),
+    ("pairwise_mutation", "Pairwise mutations", "compare_arrows"),
+    ("pedigree_mutation", "Pedigree mutations", "family_restroom"),
+    ("dendrograms", "Dendrograms", "schema"),
+    ("prediction", "Generational distance", "timeline"),
+]
+TABLE_SUFFIXES = {".csv", ".tsv"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg"}
+MAX_TABLE_ROWS = 5000  # shortcut: tables above this are cut off in the viewer, open the file for the full table
 
 
-TESTING = False
+def subcommand_parsers() -> dict:
+    parser = main.get_argument_parser()
+    action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))  # noqa
+    helps = {choice.dest: choice.help for choice in action._choices_actions}  # noqa
+    return {name: (sub, helps.get(name, "")) for name, sub in action.choices.items()}
 
 
-def mpt_gui():
-    layout = [
-        [sg.Text("Male Pedigree Toolbox", font="Arial 18 bold", pad=(0, 0))],
-        [sg.Text(f"Version: {__version__}", font="Arial 10", pad=(0, 0))],
-        [sg.Text("Created by: Arwin Ralf, Diego Montiel Gonzalez and Bram van Wersch, 2022", font="Arial 10",
-                 pad=(0, 0))],
-        [sg.Text("", font="Arial 10",
-                 pad=(0, 0))],
-        [sg.TabGroup([
-            [sg.Tab("Pairwise distance", [[gui_parts.Column(distance_gui.layout, scrollable=True)]])],
-            [sg.Tab("Pairwise mutation",
-                    [[gui_parts.Column(mutation_differentiation_gui.layout, scrollable=True)]])],
-            [sg.Tab("Pedigree mutation",
-                    [[gui_parts.Column(infer_pedigree_mutations_gui.layout, scrollable=True)]])],
-            [sg.Tab("Dendrograms",
-                    [[gui_parts.Column(predict_pedigrees_gui.layout, scrollable=True)]])],
-            [sg.Tab("Full analysis", [[gui_parts.Column(all_gui.layout, scrollable=True)]])],
-            [sg.Tab("Prediction", [[gui_parts.Column(predict_gui.layout, scrollable=True)]])],
-        ], enable_events=True, key="mpt_tabs"
-        )],
-        [sg.Button("Start", key="start_button", button_color=("white", "green")),
-         sg.Button("Exit", key="exit_button", button_color=("white", "red"))]
-    ]
-
-    window = sg.Window(
-        "Male Pedigree Toolbox",
-        layout,
-        size=(700, 800),
-        element_padding=(5, 5),
-        element_justification="center",
-        finalize=True
-    )
-
-    while True:
-        event, values = window.read()
-
-        if event in (None, "exit_button"):
-            break
-        if event:
-            if event == "start_button":
-                run_main_command(values)
-    window.close()
+def field_kind(action: argparse.Action) -> str:
+    """Decide which input widget an argparse option gets."""
+    if isinstance(action, argparse._StoreTrueAction):  # noqa
+        return "switch"
+    metavar = str(action.metavar or "")
+    if metavar.startswith("FILE"):
+        return "file"
+    if metavar.startswith("PATH") or "folder" in action.dest or action.dest == "outdir":
+        return "folder"
+    if action.type in (int, float):
+        return "number"
+    return "text"
 
 
-class CommandThread(Thread):
-    def __init__(self, arguments):
+LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder", "dist_file": "Distance file",
+          "full_marker_csv": "Full marker file (full_out.csv)", "min_dist": "Minimum dendrogram distance",
+          "input": "Input file (mutations per pair)", "rates": "Mutation rate file",
+          "generations": "Maximum generations", "newick": "Also write Newick files", "plots": "Write plots (PDF)",
+          "prediction_file": "Write prediction input file"}
+
+
+def label_of(action: argparse.Action) -> str:
+    label = LABELS.get(action.dest, action.dest.replace("_", " ").capitalize())
+    return label + ("" if action.required or isinstance(action, argparse._StoreTrueAction) else " (optional)")  # noqa
+
+
+def build_arguments(subcommand: str, actions: list, values: dict, log_name: str) -> list:
+    arguments = ["-f", "-ln", log_name, subcommand]
+    for action in actions:
+        value = values.get(action.dest)
+        flag = action.option_strings[0]
+        if field_kind(action) == "switch":
+            if value:
+                arguments.append(flag)
+        elif value not in (None, ""):
+            if action.type is int:
+                value = int(value)
+            arguments += [flag, str(value)]
+    return arguments
+
+
+def open_with_system(path: Path):
+    if sys.platform.startswith("win"):
+        os.startfile(path)  # noqa
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+
+
+# ---- running a command ------------------------------------------------------------------------------------------
+
+class CommandRun(Thread):
+    def __init__(self, arguments: list):
         super().__init__(daemon=True)
-        self._arguments = arguments
-        self.final_error = ""
+        self.arguments = arguments
+        self.error = ""
 
-    def run(self) -> None:
+    def run(self):
         try:
-            main.main(*self._arguments, is_gui=True)
-        except BaseException as e:  # use base exception to catch system-exit calls
-            if TESTING:
-                self.final_error = traceback.format_exc()
+            main.main(*self.arguments, is_gui=True)
+        except BaseException as e:  # noqa: catches SystemExit from argparse too
+            self.error = f"{type(e).__name__}: {e}\n{traceback.format_exc()}" if not isinstance(e, SystemExit) else \
+                "The command stopped; see the log above for the reason."
+
+
+# ---- page building ----------------------------------------------------------------------------------------------
+
+async def pick_path(target: ui.input, folder: bool):
+    window = app.native.main_window
+    if window is None:
+        ui.notify("Type or paste the path; file dialogs are only available in the desktop window.", type="info")
+        return
+    import webview
+    dialog = webview.FileDialog.FOLDER if folder else webview.FileDialog.OPEN
+    result = await window.create_file_dialog(dialog_type=dialog)
+    if result:
+        target.value = result[0]
+
+
+def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str):
+    actions = [a for a in sub._actions if a.dest != "help"]  # noqa
+    fields = {}
+    with ui.card().classes("w-full"):
+        ui.label(description).classes("text-body2 text-grey-8")
+        for action in actions:
+            kind = field_kind(action)
+            help_text = (action.help or "").replace("%%", "%")
+            if kind == "switch":
+                fields[action.dest] = ui.switch(label_of(action), value=bool(action.default)).tooltip(help_text)
+            elif kind == "number":
+                fields[action.dest] = ui.number(label_of(action), value=action.default,
+                                                format="%d" if action.type is int else None).classes("w-64") \
+                    .tooltip(help_text)
             else:
-                self.final_error = f"Execution failed with message: {str(e)}."
+                with ui.row().classes("w-full items-center no-wrap"):
+                    field = ui.input(label_of(action), value=action.default if isinstance(action.default, str)
+                                     and action.default not in ("0", "no_value") else None) \
+                        .classes("grow").props("clearable").tooltip(help_text)
+                    if kind in ("file", "folder"):
+                        ui.button(icon="folder_open" if kind == "folder" else "description",
+                                  on_click=lambda f=field, k=kind: pick_path(f, k == "folder")) \
+                            .props("flat round").tooltip("Browse")
+                    fields[action.dest] = field
+            if kind != "switch" and help_text:
+                ui.label(help_text).classes("text-caption text-grey-6 -mt-2")
+        with ui.row().classes("w-full justify-end"):
+            run_button = ui.button("Run", icon="play_arrow").props("unelevated size=lg")
+
+    status = ui.row().classes("w-full items-center gap-4")
+    with ui.expansion("Log", icon="article").classes("w-full").props("dense") as log_box:
+        log_view = ui.log(max_lines=2000).classes("w-full h-64 font-mono text-xs")
+    results = ui.column().classes("w-full")
+
+    def missing_required() -> list:
+        return [label_of(a) for a in actions if a.required and not fields[a.dest].value]
+
+    def start():
+        missing = missing_required()
+        if missing:
+            ui.notify("Please fill in: " + ", ".join(missing), type="warning")
+            return
+        values = {dest: field.value for dest, field in fields.items()}
+        outdir = Path(values["outdir"])
+        outdir.mkdir(parents=True, exist_ok=True)
+        log_name = main.get_log_file_name("no_value", outdir)
+        thread_termination.clear_semaphore()
+        run = CommandRun(build_arguments(subcommand, actions, values, log_name))
+        started = time.time()
+        run.start()
+        show_running(run, outdir / log_name, outdir, started)
+
+    def show_running(run: CommandRun, log_file: Path, outdir: Path, started: float):
+        log_view.clear()
+        log_box.open()
+        results.clear()
+        status.clear()
+        with status:
+            spinner = ui.spinner(size="md")
+            state = ui.label("Running...")
+            stop = ui.button("Cancel", icon="stop", color="negative",
+                             on_click=lambda: (thread_termination.request_exit(), state.set_text("Cancelling...")))
+        position = {"bytes": 0}
+
+        def poll():
+            if log_file.exists():
+                with open(log_file) as f:
+                    f.seek(position["bytes"])
+                    new = f.read()
+                    position["bytes"] = f.tell()
+                for line in new.splitlines():
+                    log_view.push(line)
+            if run.is_alive():
+                return
+            timer.cancel()
+            spinner.delete()
+            stop.delete()
+            if run.error:
+                log_view.push(run.error)
+                state.set_text("Failed")
+                ui.notify("The command failed; see the log.", type="negative")
+            else:
+                log_box.close()
+                state.set_text(f"Finished in {time.time() - started:.1f} s")
+                ui.notify("Finished", type="positive")
+            with status:
+                ui.button("Open output folder", icon="folder", on_click=lambda: open_with_system(outdir)).props("flat")
+            show_results(outdir, started)
+
+        timer = ui.timer(0.5, poll)
+
+    def show_results(outdir: Path, started: float):
+        files = sorted(p for p in outdir.rglob("*") if p.is_file() and p.stat().st_mtime >= started - 1
+                       and p.suffix.lower() != ".log")
+        with results:
+            if not files:
+                ui.label("No output files were written.").classes("text-grey-7")
+                return
+            ui.label(f"Results ({len(files)} files)").classes("text-h6")
+            with ui.splitter(value=32).classes("w-full border rounded") as splitter:
+                with splitter.before:
+                    file_list = ui.list().props("dense separator").classes("w-full")
+                with splitter.after:
+                    preview = ui.column().classes("w-full p-2")
+
+            def select(path: Path):
+                preview.clear()
+                with preview:
+                    show_file(path)
+                for item, item_path in items:
+                    item.props(remove="active") if item_path != path else item.props("active")
+
+            items = []
+            with file_list:
+                for path in files:
+                    with ui.item(on_click=lambda p=path: select(p)).props("clickable active-class=bg-blue-1") \
+                            as item:
+                        with ui.item_section().props("avatar"):
+                            ui.icon(file_icon(path), color="primary")
+                        with ui.item_section():
+                            ui.item_label(path.name).classes("text-sm break-all")
+                            if path.parent != outdir:
+                                ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
+                    items.append((item, path))
+            select(files[0])
+
+    run_button.on_click(start)
 
 
-def run_main_command(values):
-    thread_termination.clear_semaphore()
+def file_icon(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix in TABLE_SUFFIXES:
+        return "table_chart"
+    if suffix in IMAGE_SUFFIXES or suffix == ".pdf":
+        return "image"
+    return "description"
 
-    arguments, log_file_loc = get_command(values)
 
-    temp = tempfile.NamedTemporaryFile(delete=False)
-    if log_file_loc is None:
-        # since we will fail because the output is not specified, make a temp file that can satisfy some other processes
-        # before the application inevitably crashes
-        log_file_loc = temp.name
-
-    command_thread = CommandThread(arguments)
-    command_thread.start()
-
-    layout = [[sg.Multiline("Welcome to the Male Pedigree Toolbox!", key="multiline", size=(LINE_LENGTH, 25),
-                            disabled=True, autoscroll=True)],
-              [sg.Button("OK", key="ok_button", disabled=True),
-               sg.Button("ABORT", key="abort_button")]]
-    window = sg.Window("Command run window", layout, modal=True, element_justification="center")
-    thread_is_finished = False  # make sure to not continiously trigger updates while user decides to click OK
-    while True:
-        event, values = window.read(timeout=1)
-
-        if event == "Exit" or event == sg.WIN_CLOSED or event == "ok_button" or event == "abort_button":
-            thread_termination.request_exit()
-            # try notify the user of their doing
-            try:
-                with open(log_file_loc) as f:
-                    text = window.Element("multiline")
-                    text.update(f.read() + os.linesep + command_thread.final_error)
-            except Exception as e:
-                print(f"failed to update error message with: {str(e)}")
-            break
-        elif not command_thread.is_alive() and not thread_is_finished:
-            # try notify the user of their doing
-            try:
-                with open(log_file_loc) as f:
-                    text = window.Element("multiline")
-                    text.update(f.read() + os.linesep + command_thread.final_error)
-            except Exception as e:
-                print(f"failed to update error message with: {str(e)}")
-            window.Element("ok_button").update(disabled=False)
-            window.Element("abort_button").update(disabled=True)
-            thread_is_finished = True
-
-        # otherwise the file is closed
-        elif command_thread.is_alive():
-            with open(log_file_loc) as f:
-                text = window.Element("multiline")
-                text.update(f.read())
+def show_file(path: Path):
+    with ui.row().classes("items-center"):
+        ui.label(str(path)).classes("text-caption text-grey-7")
+        ui.button("Open", icon="open_in_new", on_click=lambda p=path: open_with_system(p)).props("flat dense")
+    suffix = path.suffix.lower()
     try:
-        temp.close()
-        os.unlink(temp.name)
-    except Exception as e:
-        print(f"failed to delete temp file with: {str(e)}")
-        pass
-    window.close()
+        if suffix in TABLE_SUFFIXES:
+            df = pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",")
+            if len(df) > MAX_TABLE_ROWS:
+                ui.label(f"Showing the first {MAX_TABLE_ROWS} of {len(df)} rows.").classes("text-caption")
+                df = df.head(MAX_TABLE_ROWS)
+            df = df.loc[:, [not str(c).startswith("Unnamed") for c in df.columns]]
+            df.columns = [str(c) for c in df.columns]
+            numeric = df.select_dtypes("float").columns
+            df[numeric] = df[numeric].apply(lambda col: col.map(lambda v: float(f"{v:.4g}")))
+            ui.aggrid.from_pandas(df.fillna(""), theme="quartz", auto_size_columns=False, options={
+                "defaultColDef": {"sortable": True, "filter": True, "resizable": True, "minWidth": 90},
+                "autoSizeStrategy": {"type": "fitCellContents"}, "pagination": True, "paginationPageSize": 100,
+            }).classes("w-full h-[32rem]")
+        elif suffix in IMAGE_SUFFIXES:
+            ui.image(path).classes("max-w-full").props("fit=contain")
+        elif suffix == ".pdf":
+            url = app.add_static_file(local_file=path, single_use=False)
+            ui.element("iframe").props(f'src="{url}"').classes("w-full h-[40rem] border-0")
+        else:
+            ui.label("No preview for this file type; use Open.").classes("text-grey-7")
+    except Exception as e:  # a broken output file must not break the app
+        ui.label(f"Could not show this file: {e}").classes("text-negative")
 
 
-def get_command(values):
-    arguments = ["-f"]
+def root():
+    parsers = subcommand_parsers()
+    ui.colors(primary="#2E5E8C")
+    dark = ui.dark_mode()
+    with ui.header().classes("items-center justify-between"):
+        with ui.row().classes("items-center"):
+            ui.icon("biotech", size="md")
+            ui.label("Male Pedigree Toolbox").classes("text-h6")
+            ui.label(f"v{__version__}").classes("text-caption opacity-70")
+        ui.button(icon="dark_mode", on_click=dark.toggle).props("flat round color=white").tooltip("Dark mode")
 
-    if values["mpt_tabs"] == "Pairwise distance":
-        arguments += ["distances", "-t", values["tgf_folder_d"], "-o", values["output_d"]]
-        output_dir = values["output_d"]
+    with ui.left_drawer(value=True, bordered=True).classes("p-0") as drawer:
+        drawer.props("width=240")
+        menu = ui.list().classes("w-full")
+    content = ui.column().classes("w-full max-w-5xl mx-auto p-4")
 
-    elif values["mpt_tabs"] == "Pairwise mutation":
-        arguments += ["pairwise_mutation", "-af", values["allele_md"], "-o", values["output_md"]]
-        if values["predict_file_md"] is True:
-            arguments.append("-pf")
-        if values["distance_md"] != '':
-            arguments.extend(["-df", values["distance_md"]])
-        output_dir = values["output_md"]
+    def show(subcommand: str, title: str):
+        content.clear()
+        sub, description = parsers[subcommand]
+        with content:
+            ui.label(title).classes("text-h5")
+            command_form(subcommand, sub, description)
+        for item, name in menu_items:
+            item.classes(add="bg-blue-1 text-primary" if name == subcommand else "",
+                         remove="" if name == subcommand else "bg-blue-1 text-primary")
 
-    elif values["mpt_tabs"] == "Pedigree mutation":
+    menu_items = []
+    with menu:
+        for subcommand, title, icon in PAGES:
+            with ui.item(on_click=lambda s=subcommand, t=title: show(s, t)) as item:
+                with ui.item_section().props("avatar"):
+                    ui.icon(icon)
+                with ui.item_section():
+                    ui.item_label(title)
+            menu_items.append((item, subcommand))
+    show(*PAGES[0][:2])
 
-        arguments += ["pedigree_mutation", "-af", values['allele_pmg'], "-t", values['tgf_folder_pmg'], "-o",
-                      values['output_pmg']]
 
-        mm_arg = values["minimum_mutations_pmg"]
-        if mm_arg != '':
-            arguments += ["-mm", mm_arg]
-
-        output_dir = values['output_pmg']
-
-    elif values["mpt_tabs"] == "Dendrograms":
-        arguments += ["dendrograms", "-fm", values['full_marker_dp'], '-o', values['output_dp']]
-        marker_rate_file = values['marker_rate_dp']
-        if marker_rate_file != '':
-            arguments += ['-mr', values['marker_rate_dp']]
-
-        if values['clusters_dp'] != "":
-            arguments += ["-c", values['clusters_dp']]
-        if values['newick_dp']:
-            arguments.append("-nw")
-        output_dir = values['output_dp']
-
-    elif values["mpt_tabs"] == "Full analysis":
-        arguments += ["all", "-t", values['tgf_folder_all'], '-af', values['allele_all'], '-o', values['output_all']]
-        marker_rate_file = values['marker_rate_all']
-        if marker_rate_file != '':
-            arguments += ['-mr', values['marker_rate_all']]
-
-        mm_arg = values["minimum_mutations_all"]
-        if mm_arg != '':
-            arguments += ["-mm", mm_arg]
-
-        if values['clusters_all'] != "":
-            arguments += ["-c", values['clusters_dp']]
-
-        if values["predict_file_all"] is True:
-            arguments.append("-pf")
-        output_dir = values['output_all']
-    elif values["mpt_tabs"] == "Prediction":
-        arguments += ["prediction", "-i", values["input_pr"], "-o", values["output_pr"]]
-        arguments.extend(["-r", values["rates_pr"], "-g", values["generations_pr"]])
-        if values["plots_pr"] is True:
-            arguments.append("-p")
-        output_dir = values["output_pr"]
-
-    else:
-        raise ValueError(f"Got tab: {values['mpt_tabs']}. There is no command for this tab, bad programmer")
-
-    # request unique log name that is know at execution time
-    log_name = main.get_log_file_name("no_value", output_dir)
-
-    arguments.insert(1, log_name)
-    arguments.insert(1, "-ln")
-
-    if output_dir != '':
-        output_dir = Path(output_dir)
-        log_file = output_dir / log_name
-
+def mpt_gui(arguments=None):
+    """Start the GUI. Options: --browser (open in the web browser), --port PORT."""
+    parser = argparse.ArgumentParser(prog="mpt_gui", description="Male Pedigree Toolbox graphical interface")
+    parser.add_argument("--browser", action="store_true", help="Open in the web browser instead of a desktop window")
+    parser.add_argument("--port", type=int, default=None, help="Port for the local server (default: chosen freely)")
+    parser.add_argument("--no-show", action="store_true", help="Do not open a browser (with --browser)")
+    args = parser.parse_args(arguments)
+    native = not args.browser
+    if native:
         try:
-            os.mkdir(output_dir)
-        except FileExistsError:
-            pass
-        open(log_file, "w").close()
-    else:
-        log_file = None
-
-    return arguments, log_file
+            import webview  # noqa: F401
+        except ImportError:
+            print("pywebview is not installed; opening in the web browser instead.")
+            native = False
+    ui.run(root, title="Male Pedigree Toolbox", native=native, window_size=(1280, 860) if native else None,
+           port=args.port, reload=False, show=not args.no_show, show_welcome_message=not native, favicon="🧬")
 
 
-if __name__ == '__main__':
+if __name__ in {"__main__", "__mp_main__"}:
     mpt_gui()

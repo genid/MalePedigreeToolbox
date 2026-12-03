@@ -7,4 +7,5 @@ scikit-learn>=0.24.2
 tqdm>=4.62.3
 openpyxl>=3.0.9
 graphviz>=0.18.2
-PySimpleGUI~=4.55.1
+nicegui>=4.0
+pywebview>=5.0

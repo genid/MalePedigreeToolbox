@@ -55,7 +55,7 @@ Clone and pip install
 ^^^^^^^^^^^^^^^^^^^^^
 
 The repository can also be installed with pip for convenient command line acces. This also allows you to start the
-graphical user interface from the command line. In order for the tool to be able to start python 3.6 or higher is
+graphical user interface from the command line. In order for the tool to be able to start python 3.11 or higher is
 required
 
 Installing with pip is as simple as :
@@ -97,7 +97,7 @@ Or navigate into the `gui <./MalePedigreeToolbox/gui>`_ folder and execute the m
 
    $ python main_gui.py
 
-Keep in mind that the following python packages are required as well as python 3.6:
+Keep in mind that the following python packages are required as well as python 3.11 or higher:
 
 
 * pandas
@@ -114,7 +114,8 @@ Keep in mind that the following python packages are required as well as python 3
 This package is required for the gui:
 
 
-* PySimpleGUI
+* nicegui
+* pywebview (optional: runs the GUI in its own window; without it the GUI opens in the web browser)
 
 All of these packages can be installed with pip:
 
