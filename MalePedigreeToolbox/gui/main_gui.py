@@ -37,7 +37,13 @@ PAGES = [  # (subcommand, title, icon)
     ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
 RATE_OPTIONS = {"rates", "mutation_rates"}  # options that accept a panel file
-
+SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir"}  # filled in once, reused on the other pages
+NEXT_STEP = {  # output file name -> (page, option) it is the input of
+    "distances.csv": ("pairwise_mutation", "dist_file"),
+    "full_out.csv": ("dendrograms", "full_marker_csv"),
+    "predict_out.csv": ("prediction", "input"),
+}
+PAGE_TITLES = {name: title for name, title, _ in PAGES}
 ASSETS = Path(__file__).parent / "assets"
 NAVY, BLUE = "#082444", "#016DC6"  # logo colours
 TABLE_SUFFIXES = {".csv", ".tsv"}
@@ -141,7 +147,9 @@ def help_button(dest: str):
         .tooltip("More information")
 
 
-def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str):
+def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str, shared: dict, go):
+    """shared: values carried between pages (SHARED_OPTIONS and inputs handed over from a previous run);
+    go(page): open another page."""
     actions = [a for a in sub._actions if a.dest != "help"]  # noqa
     fields = {}
     with ui.card().classes("w-full"):
@@ -174,6 +182,10 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                             .props("flat round").tooltip("Browse")
                     help_button(action.dest)
                     fields[action.dest] = field
+                    if shared.get(action.dest):
+                        field.value = shared[action.dest]
+                    if action.dest in SHARED_OPTIONS:
+                        field.on_value_change(lambda e, d=action.dest: shared.__setitem__(d, e.value))
             if kind != "switch" and help_text:
                 ui.label(help_text).classes("text-caption text-grey-6 -mt-2")
         with ui.row().classes("w-full justify-end"):
@@ -249,6 +261,13 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                 ui.label("No output files were written.").classes("text-grey-7")
                 return
             ui.label(f"Results ({len(files)} files)").classes("text-h6")
+            with ui.row().classes("items-center"):
+                for path in files:
+                    if path.name in NEXT_STEP:
+                        page, option = NEXT_STEP[path.name]
+                        ui.button(f"Use {path.name} in {PAGE_TITLES[page]}", icon="arrow_forward",
+                                  on_click=lambda p=path, pg=page, o=option: (shared.__setitem__(o, str(p)), go(pg))) \
+                            .props("outline no-caps")
             with ui.splitter(value=32).classes("w-full border rounded") as splitter:
                 with splitter.before:
                     file_list = ui.list().props("dense separator").classes("w-full")
@@ -339,6 +358,11 @@ def root():
         ui.separator()
         menu = ui.list().classes("w-full")
     content = ui.column().classes("w-full max-w-5xl mx-auto p-4")
+    shared = {}
+
+    def go(subcommand: str):
+        show(subcommand, PAGE_TITLES[subcommand])
+
     def show(subcommand: str, title: str):
         content.clear()
         with content:
@@ -348,7 +372,7 @@ def root():
         else:
             sub, description = parsers[subcommand]
             with content:
-                command_form(subcommand, sub, description)
+                command_form(subcommand, sub, description, shared, go)
         for item, name in menu_items:
             item.classes(add="mpt-active text-primary" if name == subcommand else "",
                          remove="" if name == subcommand else "mpt-active text-primary")
