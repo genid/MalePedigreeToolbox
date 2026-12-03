@@ -159,6 +159,8 @@ def use_bundled_graphviz():
     windows = (base / "Library").is_dir()  # conda layout on Windows: Library/bin
     bin_dir = base / "Library" / "bin" if windows else base / "bin"
     os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+    for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"):  # macOS: Graphviz must use its own libraries
+        os.environ.pop(name, None)
     os.environ["GVBINDIR"] = str(bin_dir if windows else base / "lib" / "graphviz")  # the plugins
     fonts = (base / "Library" if windows else base) / "etc" / "fonts"
     if fonts.is_dir():

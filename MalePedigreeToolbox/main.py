@@ -132,6 +132,9 @@ def main(*arguments, is_gui=False):
         # should never reach here unless mistake was made by programmer
         raise SystemExit("Invalid subcommand, fix it!")
     LOG.info(f"The log file can be found at '{log_dir / log_file_name}'")
+    for handler in [h for h in LOG.handlers if isinstance(h, logging.FileHandler)]:
+        handler.close()  # release the log file (Windows cannot delete or move open files)
+        LOG.removeHandler(handler)
 
 
 def get_log_file_name(user_provided_name: str, directory: Path, base_name: str = "run") -> str:
