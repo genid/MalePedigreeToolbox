@@ -1,3 +1,6 @@
+.. image:: MalePedigreeToolbox/gui/assets/logo.png
+   :alt: Male Pedigree Toolbox
+   :width: 450
 
 Male pedigree toolbox
 =====================

@@ -33,6 +33,8 @@ PAGES = [  # (subcommand, title, icon)
     ("dendrograms", "Dendrograms", "schema"),
     ("prediction", "Generational distance", "timeline"),
 ]
+ASSETS = Path(__file__).parent / "assets"
+NAVY, BLUE = "#082444", "#016DC6"  # logo colours
 TABLE_SUFFIXES = {".csv", ".tsv"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg"}
 MAX_TABLE_ROWS = 5000  # shortcut: tables above this are cut off in the viewer, open the file for the full table
@@ -293,17 +295,19 @@ def show_file(path: Path):
 
 def root():
     parsers = subcommand_parsers()
-    ui.colors(primary="#2E5E8C")
+    ui.colors(primary=BLUE, secondary=NAVY)
     dark = ui.dark_mode()
-    with ui.header().classes("items-center justify-between"):
+    with ui.header().classes("items-center justify-between").style(f"background-color: {NAVY}"):
         with ui.row().classes("items-center"):
-            ui.icon("biotech", size="md")
+            ui.image("/mpt-assets/icon.png").classes("w-9 h-9 rounded bg-white")
             ui.label("Male Pedigree Toolbox").classes("text-h6")
             ui.label(f"v{__version__}").classes("text-caption opacity-70")
         ui.button(icon="dark_mode", on_click=dark.toggle).props("flat round color=white").tooltip("Dark mode")
 
     with ui.left_drawer(value=True, bordered=True).classes("p-0") as drawer:
         drawer.props("width=240")
+        ui.image("/mpt-assets/logo.png").classes("w-full bg-white")
+        ui.separator()
         menu = ui.list().classes("w-full")
     content = ui.column().classes("w-full max-w-5xl mx-auto p-4")
 
@@ -343,8 +347,9 @@ def mpt_gui(arguments=None):
         except ImportError:
             print("pywebview is not installed; opening in the web browser instead.")
             native = False
+    app.add_static_files("/mpt-assets", ASSETS)
     ui.run(root, title="Male Pedigree Toolbox", native=native, window_size=(1280, 860) if native else None,
-           port=args.port, reload=False, show=not args.no_show, show_welcome_message=not native, favicon="🧬")
+           port=args.port, reload=False, show=not args.no_show, show_welcome_message=not native, favicon=ASSETS / "icon.ico")
 
 
 if __name__ in {"__main__", "__mp_main__"}:
