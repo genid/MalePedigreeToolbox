@@ -510,10 +510,10 @@ def infer_pedigree_mutations(
             full_pedigree_graph = FullPedgreeGraph(pedigree_marker_graph)
 
         # give untyped men the genotypes that need the fewest mutations
-        allele_counts = assign_minimum_alleles(pedigree_marker_graph)
+        allele_counts, possible_alleles = assign_minimum_alleles(pedigree_marker_graph)
         outfile = output_path / f"pedigree_{pedigree}_marker_{marker}"
         total_mutations = plot_pedigree(pedigree_marker_graph, allele_counts, outfile, pedigree, marker,
-                                        minimum_mutations)
+                                        minimum_mutations, possible_alleles)
 
         # save values for csv file
         add_marker_mutations(marker_mutation_dict, marker, pedigree_marker_graph.total_included_nodes(),
@@ -575,13 +575,15 @@ def candidate_states(typed_alleles: List[mutation_diff.Locus], expected_allele_n
 @thread_termination.ThreadTerminable
 def assign_minimum_alleles(
     pedigree_marker_graph: "PedigreeMarkerGraph"
-) -> Dict["PedigreeNode", set]:
+) -> Tuple[Dict["PedigreeNode", set], Dict["PedigreeNode", set]]:
     """Give every untyped man that has a typed descendant the genotype that minimises the total number of mutations.
 
     Sankoff's algorithm: bottom-up, cost[node][state] is the fewest mutations below an untyped node when it carries
     state; top-down, each untyped node takes the cheapest state given its father's (ties: keep the father's state,
     otherwise the lowest state). Untyped men without typed descendants stay without allele, so they are not counted as
-    meioses. Returns, per untyped man that got a genotype, the set of genotypes that are equally good.
+    meioses. Returns, per untyped man that got a genotype, (1) the genotypes that are equally good given the genotype
+    drawn for his father and (2) the genotypes he has in at least one minimum-mutation solution of the whole pedigree
+    (found with a top-down pass: fewest mutations outside his subtree for each genotype).
     """
     graph = pedigree_marker_graph
     root = graph.get_base_node()
@@ -597,24 +599,22 @@ def assign_minimum_alleles(
         informative[node] = node.allele is not None or any(informative[c] for c in graph.get_children(node))
     untyped = [node for node in order if node.allele is None and informative[node]]
     if not untyped:
-        return {}
+        return {}, {}
 
     expected = longest_allele_length(graph)
     typed_alleles = [node.allele for node in order if node.allele is not None]
     states = candidate_states(typed_alleles, expected)
     cache = {}
 
+    def contribution(child, state) -> float:
+        """Fewest mutations on the edge to child and below it when his father carries state."""
+        if child in typed_cost:
+            return allele_distance(state, child.allele, expected, cache) + typed_cost[child]
+        return min(allele_distance(state, s, expected, cache) + cost[child][s] for s in states)
+
     def subtree_cost(state, node) -> float:
         """Fewest mutations below node when node carries state (node typed or untyped)."""
-        total = 0
-        for child in graph.get_children(node):
-            if not informative[child]:
-                continue
-            if child.allele is not None:
-                total += allele_distance(state, child.allele, expected, cache) + typed_cost[child]
-            else:
-                total += min(allele_distance(state, s, expected, cache) + cost[child][s] for s in states)
-        return total
+        return sum(contribution(child, state) for child in graph.get_children(node) if informative[child])
 
     cost, typed_cost = {}, {}
     for node in order:  # children before parents
@@ -644,8 +644,28 @@ def assign_minimum_alleles(
         else:
             state = tuple(node.allele.components)
         queue.extend((child, state) for child in graph.get_children(node) if informative[child])
-    LOG.debug(f"At least {min(cost[root].values()) if root in cost else typed_cost[root]} mutations are needed")
-    return equally_good
+    minimum = min(cost[root].values()) if root in cost else typed_cost[root]
+    LOG.debug(f"At least {minimum} mutations are needed")
+
+    # untyped men have a drawn allele by now, so typed men are told apart by typed_cost
+    def options(node):
+        return [tuple(node.allele.components)] if node in typed_cost else states
+
+    def own_cost(node, state):
+        return typed_cost[node] if node in typed_cost else cost[node][state]
+
+    # top-down: outside[node][state] is the fewest mutations outside node's subtree when node carries state
+    outside = {root: {s: 0 for s in options(root)}}
+    for node in reversed(order):  # parents before children
+        for child in graph.get_children(node):
+            if not informative[child]:
+                continue
+            rest = {t: outside[node][t] + own_cost(node, t) - contribution(child, t) for t in options(node)}
+            outside[child] = {s: min(rest[t] + allele_distance(t, s, expected, cache) for t in rest)
+                              for s in options(child)}
+    possible = {node: {s for s in states if abs(cost[node][s] + outside[node][s] - minimum) < 1e-9}
+                for node in untyped}
+    return equally_good, possible
 
 
 @thread_termination.ThreadTerminable
@@ -669,9 +689,15 @@ def plot_pedigree(
     output_file: Path,
     pedigree: str,
     marker: str,
-    minimum_mutations: int
+    minimum_mutations: int,
+    possible_alleles: Dict["PedigreeNode", set] = None
 ):
-    """Use graphiz to draw a Digraph of the pedigree with mutations colored in it."""
+    """Use graphiz to draw a Digraph of the pedigree with mutations colored in it.
+
+    An untyped man with several genotypes in a minimum-mutation solution is drawn striped, one equal stripe per
+    genotype colour; with more than MAX_SPLIT_COLORS genotypes he is drawn grey with a "?".
+    """
+    possible_alleles = possible_alleles or {}
     dot = graphviz.Digraph(comment='Pedigree_')
     colors = COLORS.copy()
 
@@ -688,10 +714,15 @@ def plot_pedigree(
         # add nodes
         for parent_node in next_nodes:
             color = get_allele_color(colors, allele_color_mapping, tuple(parent_node.allele.components))
-            if parent_node.sample is not None:
-                dot.node(parent_node.id, parent_node.sample, shape='box', style='filled', fillcolor=color)
+            label = parent_node.sample or ""
+            possible = sorted(possible_alleles.get(parent_node, ()))
+            if len(possible) > MAX_SPLIT_COLORS:
+                dot.node(parent_node.id, f"{label} ?".strip(), shape='box', style='filled', fillcolor="lightgrey")
+            elif len(possible) > 1:
+                fill = ":".join(get_allele_color(colors, allele_color_mapping, state) for state in possible)
+                dot.node(parent_node.id, label, shape='box', style='striped', fillcolor=fill)
             else:
-                dot.node(parent_node.id, "", shape='box')
+                dot.node(parent_node.id, label, shape='box', style='filled', fillcolor=color)
             child_nodes = [node for node in pedigree_marker_graph.get_children(parent_node) if node.allele is not None]
             # add edges
             for child_node in child_nodes:
@@ -736,6 +767,10 @@ def plot_pedigree(
         except FileNotFoundError:
             pass
     return int(total_mutations)
+
+
+# above this many equally possible genotypes an untyped man is drawn grey with a "?" instead of striped
+MAX_SPLIT_COLORS = 6
 
 
 def get_allele_color(

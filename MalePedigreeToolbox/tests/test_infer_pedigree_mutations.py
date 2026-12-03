@@ -7,7 +7,7 @@ from unittest import TestCase
 
 import pandas as pd
 
-from MalePedigreeToolbox import main
+from MalePedigreeToolbox import main, infer_pedigree_mutations
 
 
 def run_pedigree(edges, alleles, marker="M1"):
@@ -83,3 +83,45 @@ class TestMinimumMutations(TestCase):
         # 11.1 -> 11 -> 12.1 / 10 under MPT's distance (non-whole differences rounded up) gives 3
         edges = [("GF", "U1"), ("U1", "U2"), ("U2", "S1"), ("U2", "S2")]
         self.assertEqual(run_pedigree(edges, {"GF": [11.1], "S1": [12.1], "S2": [10]})[1], 3)
+
+
+def possible_genotypes(edges, alleles):
+    """edges: [(parent, child)] by name; alleles: {name: [values]} for typed men. Returns {untyped name: genotypes}
+    the man has in at least one minimum-mutation solution."""
+    names = sorted({n for edge in edges for n in edge})
+    ids = {name: str(i + 1) for i, name in enumerate(names)}
+    tgf = "\n".join([f"{ids[n]} {n}" for n in names] + ["#"] + [f"{ids[p]} {ids[c]}" for p, c in edges])
+    graph = infer_pedigree_mutations.parse_tgf(tgf)
+    for name, values in alleles.items():
+        graph.add_allele(graph.get_node_by_sample(name), values)
+    _, possible = infer_pedigree_mutations.assign_minimum_alleles(graph)
+    return {node.sample: possible[node] for node in possible}
+
+
+class TestPossibleGenotypes(TestCase):
+
+    def test_typed_grandfather_fixes_father(self):
+        # father 10: 0 + 0 + 2 = 2; 11: 1 + 1 + 1 = 3; 12: 2 + 2 + 0 = 4
+        edges = [("GF", "U"), ("U", "S1"), ("U", "S2")]
+        self.assertEqual(possible_genotypes(edges, {"GF": [10], "S1": [10], "S2": [12]}), {"U": {(10,)}})
+
+    def test_untyped_root_between_sons(self):
+        # no typed ancestor: father 10, 11 and 12 each give 2 mutations
+        edges = [("U", "S1"), ("U", "S2")]
+        self.assertEqual(possible_genotypes(edges, {"S1": [10], "S2": [12]}), {"U": {(10,), (11,), (12,)}})
+
+    def test_whole_pedigree_not_only_given_drawn_father(self):
+        # U1 and U2 each have sons 10 and 12: 4 mutations whenever U1 = U2 in 10..12, so both can be 10, 11 or 12
+        # (given the drawn U1 = 10 only U2 = 10 is equally good, which is not the full set)
+        edges = [("U1", "S1"), ("U1", "S2"), ("U1", "U2"), ("U2", "S3"), ("U2", "S4")]
+        expected = {(10,), (11,), (12,)}
+        self.assertEqual(possible_genotypes(edges, {"S1": [10], "S2": [12], "S3": [10], "S4": [12]}),
+                         {"U1": expected, "U2": expected})
+
+    def test_multi_copy(self):
+        # sons (10, 12) and (10, 13): father (10, 12) or (10, 13) gives 1; with grandfather (10, 12) only (10, 12)
+        edges = [("U", "S1"), ("U", "S2")]
+        self.assertEqual(possible_genotypes(edges, {"S1": [10, 12], "S2": [10, 13]}), {"U": {(10, 12), (10, 13)}})
+        edges = [("GF", "U"), ("U", "S1"), ("U", "S2")]
+        self.assertEqual(possible_genotypes(edges, {"GF": [10, 12], "S1": [10, 12], "S2": [10, 13]}),
+                         {"U": {(10, 12)}})
