@@ -299,7 +299,8 @@ def draw_dendrogram(
     newick: bool = False
 ):
     """Draws the dendograms"""
-    fig = plt.figure(num=1, clear=True)
+    # wider for more men so every name stays readable when zooming into the PDF
+    fig = plt.figure(num=1, clear=True, figsize=(max(6.4, 0.15 * len(names)), 6))
     dists = squareform(dist_mat)
     linkage_matrix = linkage(dists, LINKAGE_METHOD)
     if expected_nr_of_clusters == "opt":
@@ -321,13 +322,14 @@ def draw_dendrogram(
         else:
             ct = linkage_matrix[-(expected_nr-1), 2]
     if ct > 0:
-        dendogram_dct = dendrogram(linkage_matrix, labels=names, leaf_rotation=90, color_threshold=ct)  # noqa
+        dendogram_dct = dendrogram(linkage_matrix, labels=names, leaf_rotation=90, color_threshold=ct,  # noqa
+                                   leaf_font_size=7)
     else:
         dendogram_dct = dendrogram(linkage_matrix, labels=names, leaf_rotation=90, color_threshold=0,  # noqa
-                                   above_threshold_color='k')
+                                   above_threshold_color='k', leaf_font_size=7)
 
     plt.title(f"Pedigree {pedigree_name}")
-    out_path = outdir / f"{pedigree_name}_predicted_dendogram.png"
+    out_path = outdir / f"{pedigree_name}_predicted_dendogram.pdf"
     plt.tight_layout()
     fig.savefig(out_path)
 

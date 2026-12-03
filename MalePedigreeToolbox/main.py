@@ -318,7 +318,7 @@ def add_dendogram_parser(subparsers):
                                        "often 0 dendograms can look a bit strange. (default = 0.1)", default=0.1,
                                   metavar="FLOAT(OPTIONAL)", type=float)
     dendogram_parser.add_argument("-nw", "--newick", help="When provided, also write each dendrogram as a Newick "
-                                                          "format file (.nwk) in addition to the PNG image.",
+                                                          "format file (.nwk) in addition to the PDF.",
                                   action="store_true")
 
 
@@ -357,7 +357,7 @@ def add_all_parser(subparsers):
                                                      "optimal clustering based on solhoute score. "
                                                      "(default = 0)", metavar="STRING", default="0")
     all_parser.add_argument("-nw", "--newick", help="When provided, also write each dendrogram as a Newick "
-                                                    "format file (.nwk) in addition to the PNG image.",
+                                                    "format file (.nwk) in addition to the PDF.",
                             action="store_true")
 
 

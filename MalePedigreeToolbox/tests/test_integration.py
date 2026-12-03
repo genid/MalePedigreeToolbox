@@ -71,7 +71,7 @@ class Test(TestCase):
         run_command(command)
         self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_dendogram_clusters.txt"),
                         "no clusters file")
-        self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_predicted_dendogram.png"),
+        self.assertTrue(confirm_files_exist(output_dir / "Draulans" / "Draulans_predicted_dendogram.pdf"),
                         "no dendrogram image file")
         self.assertTrue(confirm_lines_equal(output_dir / "Draulans" / "Draulans_dendogram_clusters.txt",
                                             TEST_FILE_DIR / "expected_dendrogram_clusters.txt"))
@@ -95,11 +95,11 @@ class Test(TestCase):
                                                     out_folder / f"pedigree_{name}_all_marker_edge_info.csv",
                                                     out_folder / f"pedigree_{name}_all_markers.pdf",
                                                     out_folder / f"{name}_dendogram_clusters.txt",
-                                                    out_folder / f"{name}_predicted_dendogram.png"))
+                                                    out_folder / f"{name}_predicted_dendogram.pdf"))
             else:
                 self.assertTrue(confirm_files_exist(out_folder / f"{name}_mutations.csv",
                                                     out_folder / f"pedigree_{name}_all_marker_edge_info.csv",
                                                     out_folder / f"pedigree_{name}_all_markers.pdf",
                                                     out_folder / f"pedigree_{name}_marker_marker1.pdf",
                                                     out_folder / f"{name}_dendogram_clusters.txt",
-                                                    out_folder / f"{name}_predicted_dendogram.png"))
+                                                    out_folder / f"{name}_predicted_dendogram.pdf"))

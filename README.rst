@@ -232,8 +232,9 @@ Example command:
 
    $ mpt dendrograms -fm output_folder/full_out.csv -mr ./examples/Dendrogram_pedigree_example/example_mutation_rate.csv -o output_folder
 
-This will produce a dendrogram for each pedigree present in the full
-mutation distances file. Besides that text files are provided that contain the clusters, in order to easily get all the individuals of a certain cluster.
+This will produce a dendrogram (PDF) for each pedigree present in the full
+mutation distances file. The PDF gets wider with the number of men, so names stay readable when zooming in on large
+pedigrees. Besides that text files are provided that contain the clusters, in order to easily get all the individuals of a certain cluster.
 
 Run all the above commands in tandem (all)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

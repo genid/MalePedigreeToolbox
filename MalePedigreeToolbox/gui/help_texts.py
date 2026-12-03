@@ -94,7 +94,7 @@ of length 0; this keeps them visible.
 """,
     "newick": """
 **Also write each dendrogram as a Newick file** (`.nwk`), which tree viewers and other software can read.
-If off, only the PNG pictures are written.
+If off, only the PDF pictures are written.
 """,
     "input": """
 **Mutations per pair of men**, the pairs whose generational distance you want to know.
