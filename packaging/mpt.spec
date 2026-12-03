@@ -18,7 +18,7 @@ graphviz_dir = os.environ.get("MPT_GRAPHVIZ_DIR")
 
 datas = [(ASSETS, "MalePedigreeToolbox/gui/assets"),
          (os.path.join(PKG, "default_panels"), "MalePedigreeToolbox/default_panels")]
-if graphviz_dir:
+if graphviz_dir and sys.platform != "darwin":  # macOS: copied in after the build (ditto), see release.yml
     datas.append((graphviz_dir, "graphviz"))
 hidden = ["sklearn.neighbors._partition_nodes"] + collect_submodules("MalePedigreeToolbox")
 icon = os.path.join(ASSETS, "icon.ico" if sys.platform == "win32" else "icon.png")

@@ -48,6 +48,7 @@ jobs:
           if [ "${{ matrix.name }}" = windows ]; then GV="$(cygpath -w "$GV")"; DOT="$GV/Library/bin/dot.exe"; else DOT="$GV/bin/dot"; fi
           "$DOT" -c   # register the plugins
           "$DOT" -V
+          echo 'digraph{a->b}' | "$DOT" -Tpdf -o gv_check.pdf && echo "Graphviz renders PDF"
           echo "MPT_GRAPHVIZ_DIR=$GV" >> "$GITHUB_ENV"
           dirname "$DOT" >> "$GITHUB_PATH"   # for the tests; the built program uses its own copy
 
@@ -72,10 +73,18 @@ jobs:
       - name: Build with PyInstaller
         run: python -m PyInstaller -y packaging/mpt.spec
 
+      # macOS: PyInstaller would process the Graphviz libraries as its own, so they are copied in unchanged afterwards
+      - name: Add Graphviz (macOS)
+        if: matrix.name == 'macos'
+        run: |
+          ditto "$MPT_GRAPHVIZ_DIR" dist/mpt/_internal/graphviz
+          ditto "$MPT_GRAPHVIZ_DIR" dist/MalePedigreeToolbox.app/Contents/Frameworks/graphviz
+
       - name: Graphviz check (macOS)
         if: matrix.name == 'macos'
         continue-on-error: true
         run: |
+          set +e
           G="$PWD/dist/mpt/_internal/graphviz"
           ls "$G" "$G/lib/graphviz" | head -30
           otool -L "$G/bin/dot"
