@@ -86,11 +86,13 @@ def main(*arguments, is_gui=False):
 
     if name_space.subcommand is None:
         parser.error("No subcommand provided")  # noqa
-    log_file_name = get_log_file_name(name_space.log_name, name_space.outdir)
+    log_dir = utility.module_dir(name_space.outdir, utility.LOG_FOLDER)
+    log_file_name = get_log_file_name(name_space.log_name, log_dir,
+                                      f"{utility.run_name(name_space)}_{name_space.subcommand}")
 
     start_time = time.time()
     # needs to be after parsing!!!!
-    setup_logger(start_time, name_space.log_level, log_file_name, name_space.outdir)
+    setup_logger(start_time, name_space.log_level, log_file_name, log_dir)
     full_command = ' '.join(argv)
     LOG.info(f"Running MalePedigreeToolbox with command '{full_command}' from"
              f" {'command line ' if not RUNNING_GUI else 'GUI'}.")
@@ -126,13 +128,13 @@ def main(*arguments, is_gui=False):
     else:
         # should never reach here unless mistake was made by programmer
         raise SystemExit("Invalid subcommand, fix it!")
-    LOG.info(f"The log file can be found at '{name_space.outdir / log_file_name}'")
+    LOG.info(f"The log file can be found at '{log_dir / log_file_name}'")
 
 
-def get_log_file_name(user_provided_name: str, directory: Path) -> str:
+def get_log_file_name(user_provided_name: str, directory: Path, base_name: str = "run") -> str:
+    """The given name, or <base_name>.log made unique in the directory (base: <run name>_<command>)."""
     if user_provided_name != "no_value":
         return user_provided_name
-    base_name = "run"
     name = f"{base_name}.log"
     all_present_files = set(p.name for p in Path(directory).glob("*"))
     count = 1
@@ -225,6 +227,10 @@ def get_argument_parser() -> argparse.ArgumentParser:
     add_dendogram_parser(subparsers)
     add_all_parser(subparsers)
     add_predict_parser(subparsers)
+    for sub in subparsers.choices.values():
+        sub.add_argument("-n", "--run_name", metavar="STRING",
+                         help="Name of this run; all output files start with it (default: the name of the output "
+                              "folder).")
     return parser
 
 
@@ -300,7 +306,7 @@ def add_dendogram_parser(subparsers):
                                                   " The dendrograms can be weighted by providing a file with the"
                                                   " mutation rates of the included Y-STRs.")
     dendogram_parser.add_argument("-fm", "--full_marker_csv", help="The file containing full mutation "
-                                                                   "differentiations (<allele file>_mutations_full.csv)"
+                                                                   "differentiations (pairwise_mutations/<run name>_mutations_full.csv)"
                                                                    " generated with the mut_diff command",
                                   required=True, metavar="FILE", type=utility.check_in_file)
     dendogram_parser.add_argument("-mr", "--mutation_rates", help="A csv file with two colums containing the marker"

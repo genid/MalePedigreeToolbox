@@ -24,7 +24,7 @@ def run_pedigree(edges, alleles, marker="M1"):
             .to_csv(tmp / "alleles.csv", index=False)
         main.main("-f", "-ll", "silent", "pedigree_mutation", "-t", str(tmp / "tgf"), "-af", str(tmp / "alleles.csv"),
                   "-o", str(tmp / "out"))
-        result = pd.read_csv(tmp / "out" / "P" / "P_mutations.csv")
+        result = pd.read_csv(tmp / "out" / "pedigree_mutations" / "P" / "P_mutations.csv")
     return int(result.Total_meioses[0]), int(result.Total_mutations[0])
 
 

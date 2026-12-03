@@ -57,7 +57,7 @@ def main(
     LOG.info("Starting with creating dendograms based on mutation differentiation")
     input_file = name_space.full_marker_csv
     marker_rates_file = name_space.mutation_rates
-    outdir = Path(name_space.outdir)
+    outdir = utility.module_dir(name_space.outdir, utility.DENDROGRAM_FOLDER)
     min_distance = name_space.min_dist
     expected_nr_of_clusters = name_space.clusters
     newick = name_space.newick

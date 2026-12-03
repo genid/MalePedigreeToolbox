@@ -24,14 +24,7 @@ from MalePedigreeToolbox import utility
 from MalePedigreeToolbox import thread_termination
 
 LOG = logging.getLogger("mpt")
-OUT_SUFFIX = "_generational_distance.csv"
-PER_PAIR_SUFFIX = "_mutations_per_pair"  # stem ending of the pairwise_mutation file, dropped from the output name
-
-
-def output_name(input_file) -> str:
-    """Alleles_mutations_per_pair.csv -> Alleles_generational_distance.csv"""
-    stem = Path(input_file).stem
-    return stem[:-len(PER_PAIR_SUFFIX)] + OUT_SUFFIX if stem.endswith(PER_PAIR_SUFFIX) else stem + OUT_SUFFIX
+OUT_SUFFIX = "_generational_distance.csv"  # <run name>_generational_distance.csv in the generational_distance folder
 
 matplotlib.use('Agg')
 
@@ -48,7 +41,8 @@ def main(name_space):
     df = read_input_file(name_space.input)
     rates = read_rates(Path(name_space.rates))
     probabilities, markers_used = predict(df, rates, max_generations)
-    write_predictions(probabilities, df.index, Path(name_space.outdir), output_name(name_space.input),
+    write_predictions(probabilities, df.index, utility.module_dir(name_space.outdir, utility.PREDICTION_FOLDER),
+                      utility.run_name(name_space) + OUT_SUFFIX,
                       name_space.plots,
                       extra_columns={"markers used": markers_used})
     LOG.info("Finished with exact prediction")

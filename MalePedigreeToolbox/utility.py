@@ -126,3 +126,24 @@ def sanitize_string(
     if len(new_name) == 0:
         return str(uuid.uuid4())
     return new_name
+
+
+# every command writes into its own subfolder of the output folder, named here
+DISTANCES_FOLDER = "distances"
+PAIRWISE_FOLDER = "pairwise_mutations"
+PEDIGREE_FOLDER = "pedigree_mutations"
+DENDROGRAM_FOLDER = "dendrograms"
+PREDICTION_FOLDER = "generational_distance"
+LOG_FOLDER = "logs"
+
+
+def module_dir(outdir, folder: str) -> Path:
+    """The subfolder of the output folder that a command writes into (created when needed)."""
+    path = Path(outdir) / folder
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def run_name(name_space) -> str:
+    """The run name that output files start with; default the output folder's name."""
+    return sanitize_string(getattr(name_space, "run_name", None) or Path(name_space.outdir).resolve().name)

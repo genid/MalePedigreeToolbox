@@ -73,7 +73,7 @@ def main(name_space):
     alleles_file = name_space.allele_file
     tgf_dir = name_space.tgf_folder
     minimum_mutations = name_space.minimum_mutations
-    output_folder = Path(name_space.outdir)
+    output_folder = utility.module_dir(name_space.outdir, utility.PEDIGREE_FOLDER)
 
     alleles_df = pd.read_csv(alleles_file, dtype={'Pedigree': str, 'Sample': str, 'Marker': str,
                                                   'Allele_1': np.float64, 'Allele_2': np.float64,
@@ -104,7 +104,7 @@ def main(name_space):
         if total != prev_total:
             LOG.info(f"Calculation progress: {round(5 * total)}%...")
             prev_total = total
-    write_marker_mutations(all_marker_mutation_dict, output_folder / f"{Path(alleles_file).stem}_pedigree_mutations.csv")
+    write_marker_mutations(all_marker_mutation_dict, output_folder / f"{utility.run_name(name_space)}_pedigree_mutations.csv")
 
     LOG.info("Finished calculating mutations from pedigrees")
 

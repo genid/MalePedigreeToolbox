@@ -36,7 +36,7 @@ def main(
     main_out_folder = Path(name_space.outdir).resolve()
 
     # set the variables for the distance module in the namespace
-    distance_out = main_out_folder / distances.output_name(name_space.tgf_folder)
+    distance_out = distances.output_file(name_space)
     LOG.info("")
     LOG.info("Step 1/4")
     distances.main(name_space)
@@ -48,8 +48,7 @@ def main(
     mutation_diff.main(name_space)
 
     # set the variables for the dendogram module in the namespace
-    name_space.full_marker_csv = main_out_folder / mutation_diff.output_name(name_space.allele_file,
-                                                                             mutation_diff.FULL_SUFFIX)
+    name_space.full_marker_csv = mutation_diff.output_file(name_space, mutation_diff.FULL_SUFFIX)
     name_space.outdir = main_out_folder
     LOG.info("")
     LOG.info("Step 3/4")

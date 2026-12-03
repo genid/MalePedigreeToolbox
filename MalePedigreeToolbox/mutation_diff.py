@@ -18,15 +18,15 @@ if TYPE_CHECKING:
 
 
 LOG: logging.Logger = logging.getLogger("mpt")
-# output files are named <allele file name><suffix>
+# output files are named <run name><suffix>, in the pairwise_mutations folder
 SUMMARY_SUFFIX: str = "_mutations_summary.csv"
 FULL_SUFFIX: str = "_mutations_full.csv"
 DIFFERENTIATION_SUFFIX: str = "_differentiation.csv"
 PER_PAIR_SUFFIX: str = "_mutations_per_pair.csv"
 
 
-def output_name(alleles_file, suffix: str) -> str:
-    return Path(alleles_file).stem + suffix
+def output_file(name_space, suffix: str) -> Path:
+    return utility.module_dir(name_space.outdir, utility.PAIRWISE_FOLDER) / (utility.run_name(name_space) + suffix)
 
 
 class Locus:
@@ -621,7 +621,7 @@ def main(name_space):
 
     alleles_file = name_space.allele_file
     distance_file = name_space.dist_file
-    outdir = name_space.outdir
+    outdir = utility.module_dir(name_space.outdir, utility.PAIRWISE_FOLDER)
     include_predict_file = name_space.prediction_file
     if alleles_file.suffix == ".xlsx":
         alleles_df = pd.read_excel(alleles_file, dtype={'Pedigree': str, 'Sample': str, 'Marker': str,
@@ -637,7 +637,7 @@ def main(name_space):
         LOG.error(f"Unsupported file type .{alleles_file.suffix} for the alleles file.")
         raise utility.MalePedigreeToolboxError(f"Unsupported file type .{alleles_file.suffix}"
                                                f" for the alleles file.")
-    run(alleles_df, distance_file, outdir, include_predict_file, Path(alleles_file).stem)
+    run(alleles_df, distance_file, outdir, include_predict_file, utility.run_name(name_space))
 
 
 @thread_termination.ThreadTerminable
@@ -682,7 +682,7 @@ def run(
     include_predict_file: bool,
     base: str = "alleles"
 ):
-    """base: name the output files start with (the allele file name)"""
+    """base: name the output files start with (the run name)"""
     alleles_list_dict = alleles_df.to_dict('records')
 
     if len(alleles_list_dict) == 0:

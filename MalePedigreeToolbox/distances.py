@@ -14,6 +14,7 @@ from typing import Dict, Tuple, Set, List, TYPE_CHECKING, Union
 
 # own imports
 from MalePedigreeToolbox import thread_termination
+from MalePedigreeToolbox import utility
 
 if TYPE_CHECKING:
     import argparse
@@ -23,9 +24,10 @@ LOG = logging.getLogger("mpt")
 DISTANCE_SUFFIX = "_distances.csv"
 
 
-def output_name(tgf_folder) -> str:
-    """<TGF folder name>_distances.csv"""
-    return Path(tgf_folder).absolute().name + DISTANCE_SUFFIX
+def output_file(name_space) -> Path:
+    """<output folder>/distances/<run name>_distances.csv"""
+    return utility.module_dir(name_space.outdir, utility.DISTANCES_FOLDER) / (utility.run_name(name_space) +
+                                                                              DISTANCE_SUFFIX)
 
 
 @thread_termination.ThreadTerminable
@@ -33,7 +35,6 @@ def main(name_space: "argparse.Namespace"):
     """Main entry point"""
     LOG.info("Started with calculating pairwise distances.")
     files = Path(name_space.tgf_folder).absolute().glob("*.tgf")
-    outdir = Path(name_space.outdir).absolute()
     all_distances = []
     for file in files:
         graph, nodes_of_interest = read_graph(file)
@@ -42,7 +43,7 @@ def main(name_space: "argparse.Namespace"):
             continue
         else:
             all_distances.append((distances, file.name))
-    write_results(all_distances, outdir / output_name(name_space.tgf_folder))
+    write_results(all_distances, output_file(name_space))
 
 
 @thread_termination.ThreadTerminable
