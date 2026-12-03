@@ -23,6 +23,7 @@ from nicegui import app, ui
 
 from MalePedigreeToolbox import __version__, main, thread_termination
 from MalePedigreeToolbox.gui import panels
+from MalePedigreeToolbox.gui.help_texts import HELP
 
 # ---- command metadata -------------------------------------------------------------------------------------------
 
@@ -36,6 +37,7 @@ PAGES = [  # (subcommand, title, icon)
     ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
 RATE_OPTIONS = {"rates", "mutation_rates"}  # options that accept a panel file
+
 ASSETS = Path(__file__).parent / "assets"
 NAVY, BLUE = "#082444", "#016DC6"  # logo colours
 TABLE_SUFFIXES = {".csv", ".tsv"}
@@ -128,6 +130,17 @@ async def pick_path(target: ui.input, folder: bool):
         target.value = result[0]
 
 
+def help_button(dest: str):
+    """A "?" button that opens the longer help of an option."""
+    if dest not in HELP:
+        return
+    with ui.dialog() as dialog, ui.card().classes("w-[40rem] max-w-full"):
+        ui.markdown(HELP[dest]).classes("text-sm")
+        ui.button("Close", on_click=dialog.close).props("flat").classes("self-end")
+    ui.button(icon="help_outline", on_click=dialog.open).props("flat round dense size=sm color=grey-7") \
+        .tooltip("More information")
+
+
 def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str):
     actions = [a for a in sub._actions if a.dest != "help"]  # noqa
     fields = {}
@@ -137,11 +150,15 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
             kind = field_kind(action)
             help_text = (action.help or "").replace("%%", "%")
             if kind == "switch":
-                fields[action.dest] = ui.switch(label_of(action), value=bool(action.default)).tooltip(help_text)
+                with ui.row().classes("items-center gap-1"):
+                    fields[action.dest] = ui.switch(label_of(action), value=bool(action.default)).tooltip(help_text)
+                    help_button(action.dest)
             elif kind == "number":
-                fields[action.dest] = ui.number(label_of(action), value=action.default,
-                                                format="%d" if action.type is int else None).classes("w-64") \
-                    .tooltip(help_text)
+                with ui.row().classes("items-center gap-1"):
+                    fields[action.dest] = ui.number(label_of(action), value=action.default,
+                                                    format="%d" if action.type is int else None).classes("w-64") \
+                        .tooltip(help_text)
+                    help_button(action.dest)
             else:
                 if action.dest in RATE_OPTIONS:
                     ui.select(panels.panel_names(), label="Panel (fills in the rate file below)", clearable=True,
@@ -155,6 +172,7 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                         ui.button(icon="folder_open" if kind == "folder" else "description",
                                   on_click=lambda f=field, k=kind: pick_path(f, k == "folder")) \
                             .props("flat round").tooltip("Browse")
+                    help_button(action.dest)
                     fields[action.dest] = field
             if kind != "switch" and help_text:
                 ui.label(help_text).classes("text-caption text-grey-6 -mt-2")
@@ -321,7 +339,6 @@ def root():
         ui.separator()
         menu = ui.list().classes("w-full")
     content = ui.column().classes("w-full max-w-5xl mx-auto p-4")
-
     def show(subcommand: str, title: str):
         content.clear()
         with content:
