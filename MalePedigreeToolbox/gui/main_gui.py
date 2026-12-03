@@ -129,7 +129,7 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
     actions = [a for a in sub._actions if a.dest != "help"]  # noqa
     fields = {}
     with ui.card().classes("w-full"):
-        ui.label(description).classes("text-body2 text-grey-8")
+        ui.label(description).classes("text-body2 opacity-80")
         for action in actions:
             kind = field_kind(action)
             help_text = (action.help or "").replace("%%", "%")
@@ -240,7 +240,7 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
             items = []
             with file_list:
                 for path in files:
-                    with ui.item(on_click=lambda p=path: select(p)).props("clickable active-class=bg-blue-1") \
+                    with ui.item(on_click=lambda p=path: select(p)).props("clickable active-class=mpt-active") \
                             as item:
                         with ui.item_section().props("avatar"):
                             ui.icon(file_icon(path), color="primary")
@@ -296,6 +296,9 @@ def show_file(path: Path):
 def root():
     parsers = subcommand_parsers()
     ui.colors(primary=BLUE, secondary=NAVY)
+    # Quasar marks dark mode with body--dark: show the matching logo
+    ui.add_css(".body--dark .mpt-logo-light, body:not(.body--dark) .mpt-logo-dark {display: none !important}"
+               ".mpt-active {background: #E3EFFA} .body--dark .mpt-active {background: rgba(1, 109, 198, 0.3)}")
     dark = ui.dark_mode()
     with ui.header().classes("items-center justify-between").style(f"background-color: {NAVY}"):
         with ui.row().classes("items-center"):
@@ -306,7 +309,8 @@ def root():
 
     with ui.left_drawer(value=True, bordered=True).classes("p-0") as drawer:
         drawer.props("width=240")
-        ui.image("/mpt-assets/logo.png").classes("w-full bg-white")
+        ui.image("/mpt-assets/logo.png").classes("w-full bg-white mpt-logo-light")
+        ui.image("/mpt-assets/logo_dark.png").classes("w-full mpt-logo-dark")
         ui.separator()
         menu = ui.list().classes("w-full")
     content = ui.column().classes("w-full max-w-5xl mx-auto p-4")
@@ -318,8 +322,8 @@ def root():
             ui.label(title).classes("text-h5")
             command_form(subcommand, sub, description)
         for item, name in menu_items:
-            item.classes(add="bg-blue-1 text-primary" if name == subcommand else "",
-                         remove="" if name == subcommand else "bg-blue-1 text-primary")
+            item.classes(add="mpt-active text-primary" if name == subcommand else "",
+                         remove="" if name == subcommand else "mpt-active text-primary")
 
     menu_items = []
     with menu:
