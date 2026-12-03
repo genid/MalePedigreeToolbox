@@ -80,22 +80,6 @@ jobs:
           ditto "$MPT_GRAPHVIZ_DIR" dist/mpt/_internal/graphviz
           ditto "$MPT_GRAPHVIZ_DIR" dist/MalePedigreeToolbox.app/Contents/Frameworks/graphviz
 
-      - name: Graphviz check (macOS)
-        if: matrix.name == 'macos'
-        continue-on-error: true
-        run: |
-          set +e
-          G="$PWD/dist/mpt/_internal/graphviz"
-          ls "$G" "$G/lib/graphviz" | head -30
-          otool -L "$G/bin/dot"
-          echo 'digraph{a [label="Hello 65" shape=box style=striped fillcolor="white;0.5:red"]; a->b [label=1]}' > t.dot
-          "$G/bin/dot" -V || echo "version: exit $?"
-          env -i PATH=/usr/bin:/bin "$G/bin/dot" -Tpdf t.dot -o t1.pdf; echo "clean: exit $?"
-          env -i PATH=/usr/bin:/bin GVBINDIR="$G/lib/graphviz" FONTCONFIG_PATH="$G/etc/fonts" \
-            FONTCONFIG_FILE="$G/etc/fonts/fonts.conf" "$G/bin/dot" -v -Tpdf t.dot -o t2.pdf; echo "mpt settings: exit $?"
-          env -i PATH=/usr/bin:/bin DYLD_LIBRARY_PATH="$PWD/dist/mpt/_internal" "$G/bin/dot" -Tpdf t.dot -o t3.pdf; echo "with app libraries: exit $?"
-          env -i PATH=/usr/bin:/bin "$G/bin/dot" -Tsvg t.dot -o t4.svg; echo "svg: exit $?"
-
       # The built program on the example data, with the system PATH emptied, so only the bundled Graphviz can be used
       - name: Test the built program
         run: |
