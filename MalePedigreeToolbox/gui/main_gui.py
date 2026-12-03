@@ -25,7 +25,7 @@ from MalePedigreeToolbox import __version__, main, thread_termination
 from MalePedigreeToolbox.gui import panels
 from MalePedigreeToolbox.gui.dendrogram_viewer import dendrogram_viewer
 from MalePedigreeToolbox.gui.prediction_viewer import prediction_viewer
-from MalePedigreeToolbox import distances, mutation_diff
+from MalePedigreeToolbox import distances, mutation_diff, utility
 from MalePedigreeToolbox.generational_distance_prediction.exact_predict import OUT_SUFFIX as PREDICTION_SUFFIX
 from MalePedigreeToolbox.gui.help_texts import HELP
 
@@ -43,7 +43,7 @@ PAGES = [  # (subcommand, title, icon)
 ]
 TREE_SUFFIX = "_dendrogram.json"
 RATE_OPTIONS = {"rates", "mutation_rates"}  # filled in from the active panel instead of a file field
-SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir", "dist_file", "full_marker_csv", "input"}  # kept per session
+SHARED_OPTIONS = {"run_name", "tgf_folder", "allele_file", "outdir", "dist_file", "full_marker_csv", "input"}  # kept per session
 NEXT_STEP = {  # output file name ending -> (page, option) it is the input of
     distances.DISTANCE_SUFFIX: ("pairwise_mutation", "dist_file"),
     mutation_diff.FULL_SUFFIX: ("dendrograms", "full_marker_csv"),
@@ -83,7 +83,7 @@ def field_kind(action: argparse.Action) -> str:
     return "text"
 
 
-LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder",
+LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder", "run_name": "Run name",
           "dist_file": f"Distances file (…{distances.DISTANCE_SUFFIX})",
           "full_marker_csv": f"Full mutations file (…{mutation_diff.FULL_SUFFIX})",
           "min_dist": "Minimum dendrogram distance",
@@ -92,9 +92,13 @@ LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder",
           "prediction_file": "Write prediction input file"}
 
 
+GUI_REQUIRED = {"run_name"}  # optional on the command line, asked for in the GUI
+
+
 def label_of(action: argparse.Action) -> str:
     label = LABELS.get(action.dest, action.dest.replace("_", " ").capitalize())
-    return label + ("" if action.required or isinstance(action, argparse._StoreTrueAction) else " (optional)")  # noqa
+    required = action.required or action.dest in GUI_REQUIRED or isinstance(action, argparse._StoreTrueAction)  # noqa
+    return label + ("" if required else " (optional)")
 
 
 def build_arguments(subcommand: str, actions: list, values: dict, log_name: str) -> list:
@@ -163,7 +167,7 @@ def help_button(dest: str):
 def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str, shared: dict, go):
     """shared: values carried between pages (SHARED_OPTIONS and inputs handed over from a previous run);
     go(page): open another page."""
-    actions = [a for a in sub._actions if a.dest != "help"]  # noqa
+    actions = sorted((a for a in sub._actions if a.dest != "help"), key=lambda a: a.dest != "run_name")  # noqa
     fields = {}
     with ui.card().classes("w-full"):
         ui.label(description).classes("text-body2 opacity-80")
@@ -223,8 +227,8 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
     results = ui.column().classes("w-full")
 
     def missing_required() -> list:
-        missing = [label_of(a) for a in actions if a.required and a.dest not in RATE_OPTIONS
-                   and not fields[a.dest].value]
+        missing = [label_of(a) for a in actions if (a.required or a.dest in GUI_REQUIRED)
+                   and a.dest not in RATE_OPTIONS and not fields[a.dest].value]
         uses_panel = any(a.dest == "rates" for a in actions) or (fields.get("mutation_rates") and
                                                                 fields["mutation_rates"].value)
         if uses_panel and not panels.panel_path(shared["panel"] or "").is_file():
@@ -244,12 +248,15 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
             values["mutation_rates"] = panel_file if values["mutation_rates"] else None
         outdir = Path(values["outdir"])
         outdir.mkdir(parents=True, exist_ok=True)
-        log_name = main.get_log_file_name("no_value", outdir)
+        log_dir = outdir / utility.LOG_FOLDER
+        log_dir.mkdir(exist_ok=True)
+        log_name = main.get_log_file_name("no_value", log_dir, f"{utility.sanitize_string(values['run_name'])}_"
+                                                               f"{subcommand}")
         thread_termination.clear_semaphore()
         run = CommandRun(build_arguments(subcommand, actions, values, log_name))
         started = time.time()
         run.start()
-        show_running(run, outdir / log_name, outdir, started)
+        show_running(run, log_dir / log_name, outdir, started)
 
     def show_running(run: CommandRun, log_file: Path, outdir: Path, started: float):
         log_view.clear()
@@ -321,32 +328,44 @@ def file_browser(files: list, outdir: Path, shared: dict, go):
     if len(files) == 1:  # nothing to choose from: use the full width for the preview
         show_file(files[0])
         return
-    with ui.splitter(value=25).classes("w-full border rounded") as splitter:
+    with ui.splitter(value=28).classes("w-full border rounded") as splitter:
         with splitter.before:
-            file_list = ui.list().props("dense separator").classes("w-full")
+            tree = ui.tree(folder_nodes(files, outdir), on_select=lambda e: select(e.value)).props("dense") \
+                .classes("w-full text-sm")
         with splitter.after:
             preview = ui.column().classes("w-full p-2")
 
-    def select(path: Path):
+    def select(key):
+        if key is None or Path(key).is_dir():  # clicking a folder only opens or closes it
+            return
         preview.clear()
         with preview:
-            show_file(path)
-        for item, item_path in items:
-            item.props(remove="active") if item_path != path else item.props("active")
+            show_file(Path(key))
 
-    items = []
-    with file_list:
-        for path in files:
-            with ui.item(on_click=lambda p=path: select(p)).props("clickable active-class=mpt-active") \
-                    as item:
-                with ui.item_section().props("avatar"):
-                    ui.icon(file_icon(path), color="primary")
-                with ui.item_section():
-                    ui.item_label(path.name).classes("text-sm break-all")
-                    if path.parent != outdir:
-                        ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
-            items.append((item, path))
-    select(next((p for p in files if p.name.endswith((TREE_SUFFIX, PREDICTION_SUFFIX))), files[0]))
+    tree.expand([str(outdir / folder) for folder in {p.relative_to(outdir).parts[0] for p in files}
+                 if (outdir / folder).is_dir()])
+    first = next((p for p in files if p.name.endswith((TREE_SUFFIX, PREDICTION_SUFFIX))), files[0])
+    tree.expand([str(parent) for parent in first.parents if outdir in parent.parents])
+    tree.select(str(first))
+    select(str(first))
+
+
+def folder_nodes(files: list, outdir: Path) -> list:
+    """Nested tree nodes (folders first, then files) of the files below outdir; node id = the full path."""
+    root = {}
+    for path in files:
+        level = root
+        for part in path.relative_to(outdir).parts[:-1]:
+            level = level.setdefault(part, {})
+        level[path.name] = path
+
+    def nodes(level: dict, base: Path) -> list:
+        folders = [{"id": str(base / name), "label": name, "icon": "folder", "children": nodes(content, base / name)}
+                   for name, content in sorted(level.items()) if isinstance(content, dict)]
+        leaves = [{"id": str(content), "label": name, "icon": file_icon(content)}
+                  for name, content in sorted(level.items()) if not isinstance(content, dict)]
+        return folders + leaves
+    return nodes(root, outdir)
 
 
 def file_icon(path: Path) -> str:

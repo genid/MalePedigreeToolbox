@@ -44,22 +44,28 @@ Example: `examples/Mutation_rate_example/Alleles_example.csv`.
 HELP = {
     "tgf_folder": TGF_FOLDER,
     "allele_file": ALLELE_FILE,
+    "run_name": """
+**Name of this analysis**, e.g. `FamilyX`. Every output file starts with it (`FamilyX_distances.csv`,
+`FamilyX_mutations_full.csv`, ...), so files of different analyses are easy to tell apart. Use the same run name
+on every page of one analysis.
+""",
     "outdir": """
-**Folder for the results.** It is created when it does not exist; files of an earlier run with the same names are
-overwritten. A log of the run (`.log`) is written here too.
+**Folder for the results.** It is created when it does not exist. Each command writes into its own subfolder:
+`distances`, `pairwise_mutations`, `pedigree_mutations`, `dendrograms`, `generational_distance`, and the logs go
+to `logs`. Files of an earlier run with the same run name are overwritten.
 """,
     "dist_file": """
 **Number of meioses between the men of each pair.**
 
-**Where from:** `<TGF folder>_distances.csv`, made by **Pairwise distances** from the TGF files.
+**Where from:** `distances/<run name>_distances.csv`, made by **Pairwise distances** from the TGF files.
 
 **Format:** columns pedigree, sample 1, sample 2, distance (meioses).
 
-**If left empty:** no `<allele file>_differentiation.csv` (the share of pairs that differ, per number of meioses) is written;
+**If left empty:** no `<run name>_differentiation.csv` (the share of pairs that differ, per number of meioses) is written;
 the other results are the same.
 """,
     "prediction_file": """
-**Also write `<allele file>_mutations_per_pair.csv`:** one row per pair of men with the number of mutations per marker.
+**Also write `<run name>_mutations_per_pair.csv`:** one row per pair of men with the number of mutations per marker.
 
 This file is the input of **Generational distance**, which estimates how many generations separate each pair.
 """,
@@ -71,7 +77,7 @@ in the tables do not depend on this.
     "full_marker_csv": """
 **Mutations per pair and marker.**
 
-**Where from:** `<allele file>_mutations_full.csv`, made by **Pairwise mutations** (or **Full analysis**).
+**Where from:** `pairwise_mutations/<run name>_mutations_full.csv`, made by **Pairwise mutations** (or **Full analysis**).
 """,
     "mutation_rates": """
 **Weigh markers by their mutation rate.** A mutation in a slowly mutating marker says more about distance than one in
@@ -99,7 +105,7 @@ If off, only the PDF pictures are written.
     "input": """
 **Mutations per pair of men**, the pairs whose generational distance you want to know.
 
-**Where from:** `<allele file>_mutations_per_pair.csv`, made by **Pairwise mutations** with *Write prediction input
+**Where from:** `<run name>_mutations_per_pair.csv`, made by **Pairwise mutations** with *Write prediction input
 file* on.
 You can also make it yourself.
 
