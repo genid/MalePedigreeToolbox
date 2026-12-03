@@ -427,14 +427,23 @@ def infer_pedigree_mutations(
         if len(marker_rows) == 0:
             LOG.warning(f"No known alleles left after filtering for marker {marker}. Skipping...")
             continue
+        typed_samples = 0
         for _, row in marker_rows.iterrows():
             row_values = list(row.values)
             sample_name = row_values[1]
             allele = tuple(row_values[3:])
+            if all(value == 0 for value in allele):
+                # all allele cells empty: this man is untyped for the marker (not allele 0)
+                LOG.warning(f"Sample {sample_name} has no alleles for marker {marker}; treated as untyped.")
+                continue
+            typed_samples += 1
             # set the known alleles in the graph
             node = pedigree_marker_graph.get_node_by_sample(sample_name)
             pedigree_marker_graph.add_allele(node, allele)
 
+        if typed_samples == 0:
+            LOG.warning(f"No known alleles left after filtering for marker {marker}. Skipping...")
+            continue
         # assign the optimal alleles based on the currently known information in the pedigree
         pedigree_marker_graph.check_alleles()
 
