@@ -43,7 +43,7 @@ PAGES = [  # (subcommand, title, icon)
 ]
 TREE_SUFFIX = "_dendrogram.json"
 RATE_OPTIONS = {"rates", "mutation_rates"}  # filled in from the active panel instead of a file field
-SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir"}  # filled in once, reused on the other pages
+SHARED_OPTIONS = {"tgf_folder", "allele_file", "outdir", "dist_file", "full_marker_csv", "input"}  # kept per session
 NEXT_STEP = {  # output file name ending -> (page, option) it is the input of
     distances.DISTANCE_SUFFIX: ("pairwise_mutation", "dist_file"),
     mutation_diff.FULL_SUFFIX: ("dendrograms", "full_marker_csv"),
@@ -83,9 +83,11 @@ def field_kind(action: argparse.Action) -> str:
     return "text"
 
 
-LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder", "dist_file": "Distance file",
-          "full_marker_csv": "Full marker file (full_out.csv)", "min_dist": "Minimum dendrogram distance",
-          "input": "Input file (mutations per pair)", "rates": "Mutation rate file",
+LABELS = {"outdir": "Output folder", "tgf_folder": "TGF folder",
+          "dist_file": f"Distances file (…{distances.DISTANCE_SUFFIX})",
+          "full_marker_csv": f"Full mutations file (…{mutation_diff.FULL_SUFFIX})",
+          "min_dist": "Minimum dendrogram distance",
+          "input": f"Mutations per pair file (…{mutation_diff.PER_PAIR_SUFFIX})", "rates": "Mutation rate file",
           "generations": "Maximum generations", "newick": "Also write Newick files", "plots": "Write plots (PDF)",
           "prediction_file": "Write prediction input file"}
 
@@ -201,8 +203,15 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
                     fields[action.dest] = field
                     if shared.get(action.dest):
                         field.value = shared[action.dest]
-                    if action.dest in SHARED_OPTIONS:
-                        field.on_value_change(lambda e, d=action.dest: shared.__setitem__(d, e.value))
+                source = shared.get("filled_from", {}).get(action.dest)
+                note = ui.label(f"Filled in from the {source} run. Clear it (✕) or browse to use another file.") \
+                    .classes("text-caption text-primary -mt-2") if source and field.value else None
+                if action.dest in SHARED_OPTIONS:
+                    def remember(e, d=action.dest, n=note):
+                        shared[d] = e.value
+                        if shared.get("filled_from", {}).pop(d, None) and n:  # the user chose another file
+                            n.set_visibility(False)
+                    field.on_value_change(remember)
             if kind != "switch" and help_text:
                 ui.label(help_text).classes("text-caption text-grey-6 -mt-2")
         with ui.row().classes("w-full justify-end"):
@@ -288,6 +297,12 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
             if not files:
                 ui.label("No output files were written.").classes("text-grey-7")
                 return
+            # autofill: every new file that is an input elsewhere is filled in there (the newest run wins)
+            for path in files:
+                if next_step(path):
+                    option = next_step(path)[1]
+                    shared[option] = str(path)
+                    shared.setdefault("filled_from", {})[option] = PAGE_TITLES[subcommand]
             file_browser(files, outdir, shared, go)
 
     run_button.on_click(start)
