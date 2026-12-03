@@ -24,6 +24,8 @@ from nicegui import app, ui
 from MalePedigreeToolbox import __version__, main, thread_termination
 from MalePedigreeToolbox.gui import panels
 from MalePedigreeToolbox.gui.dendrogram_viewer import dendrogram_viewer
+from MalePedigreeToolbox.gui.prediction_viewer import prediction_viewer
+from MalePedigreeToolbox.generational_distance_prediction.exact_predict import OUT_FILE as PREDICTION_FILE
 from MalePedigreeToolbox.gui.help_texts import HELP
 
 # ---- command metadata -------------------------------------------------------------------------------------------
@@ -323,11 +325,11 @@ def file_browser(files: list, outdir: Path, shared: dict, go):
                     if path.parent != outdir:
                         ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
             items.append((item, path))
-    select(next((p for p in files if p.name.endswith(TREE_SUFFIX)), files[0]))
+    select(next((p for p in files if p.name.endswith(TREE_SUFFIX) or p.name == PREDICTION_FILE), files[0]))
 
 
 def file_icon(path: Path) -> str:
-    if path.name.endswith(TREE_SUFFIX):
+    if path.name.endswith(TREE_SUFFIX) or path.name == PREDICTION_FILE:
         return "insights"
     suffix = path.suffix.lower()
     if suffix in TABLE_SUFFIXES:
@@ -345,6 +347,8 @@ def show_file(path: Path):
     try:
         if path.name.endswith(TREE_SUFFIX):
             dendrogram_viewer(path)
+        elif path.name == PREDICTION_FILE:
+            prediction_viewer(path)
         elif suffix in TABLE_SUFFIXES:
             df = pd.read_csv(path, sep="\t" if suffix == ".tsv" else ",")
             if len(df) > MAX_TABLE_ROWS:
@@ -372,7 +376,8 @@ def show_file(path: Path):
 def results_page(container, shared: dict, go):
     """Browse the files of an earlier output folder with the same previews as after a run."""
     with container:
-        ui.label("Open the results of an earlier run: tables, figures and the dendrogram viewer.").classes("text-body2 opacity-80")
+        ui.label("Open the results of an earlier run: tables, figures, the dendrogram viewer and the prediction "
+                 "explorer.").classes("text-body2 opacity-80")
         with ui.row().classes("w-full items-center no-wrap"):
             folder = ui.input("Output folder", value=shared.get("outdir")).classes("grow").props("clearable")
             ui.button(icon="folder_open", on_click=lambda: pick_path(folder, True)).props("flat round") \
