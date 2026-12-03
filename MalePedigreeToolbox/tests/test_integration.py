@@ -75,6 +75,15 @@ class Test(TestCase):
                         "no dendrogram image file")
         self.assertTrue(confirm_lines_equal(output_dir / "Draulans" / "Draulans_dendogram_clusters.txt",
                                             TEST_FILE_DIR / "expected_dendrogram_clusters.txt"))
+        # the viewer file has the same clusters as the text file
+        import json
+        tree = json.loads((output_dir / "Draulans" / "Draulans_dendrogram.json").read_text())
+        blocks = (output_dir / "Draulans" / "Draulans_dendogram_clusters.txt").read_text().strip().split("\n\n")
+        for block in blocks:
+            header, *members = block.strip().splitlines()
+            for name in members:
+                self.assertEqual(tree["clusters"][name], int(header.split()[1].rstrip(":")))
+        self.assertEqual(len(tree["linkage"]), len(tree["names"]) - 1)
 
     def test_all(self):
         output_dir = TEMP_OUT_DIR / 'test_outdir'

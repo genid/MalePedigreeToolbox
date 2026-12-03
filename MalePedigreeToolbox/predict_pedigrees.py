@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import logging
 from math import log10
+import json
 import csv
 import os
 import warnings
@@ -364,6 +365,16 @@ def draw_dendrogram(
     all_cluster_info.append(cluster_info)
     with open(outdir / f"{pedigree_name}_dendogram_clusters.txt", "w") as f:
         f.write(''.join(all_cluster_info))
+
+    # tree and clusters for the interactive viewer of the GUI
+    cluster_of, cluster_nr = {}, 0
+    for index, color in enumerate(leave_colors):
+        if index == 0 or color != leave_colors[index - 1]:
+            cluster_nr += 1
+        cluster_of[leave_order[index]] = cluster_nr
+    with open(outdir / f"{pedigree_name}_dendrogram.json", "w") as f:
+        json.dump({"pedigree": pedigree_name, "names": list(names), "linkage": linkage_matrix.tolist(),
+                   "clusters": cluster_of}, f)
 
 
 def get_cluster_colors(dendrogram_dct):
