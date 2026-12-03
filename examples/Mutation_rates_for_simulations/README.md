@@ -18,5 +18,5 @@ copies. For all MatchY markers that is within 0.5 % of the MatchY total, except:
 
 | Marker | Copies | Previous total | MatchY total | Status |
 |---|---|---|---|---|
-| DYF403S1b | 1 | 0.009076 | 0.018151 | pending confirmation: previous file used half the MatchY rate |
-| DYS526b | 1 | 0.012324 | 0.024647 | pending confirmation: previous file used half the MatchY rate |
+| DYF403S1b | 1 | 0.009076 | 0.018151 | confirmed 2026-12-03: single copy with the MatchY rate (previous file used half of it) |
+| DYS526b | 1 | 0.012324 | 0.024647 | confirmed 2026-12-03: single copy with the MatchY rate (previous file used half of it) |
