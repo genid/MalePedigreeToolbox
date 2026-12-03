@@ -341,7 +341,7 @@ Example command with a pre-defined model:
 
 .. code-block::
 
-   $ mpt predict -pm YFP_RMPLEX -i ./examples/example_predict.csv -o output_folder
+   $ mpt prediction -pm YFP_RMPLEX -i ./examples/example_predict.csv -o output_folder
 
 
 .. warning::
