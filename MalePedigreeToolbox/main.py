@@ -304,7 +304,8 @@ def add_dendogram_parser(subparsers):
                                                                    " generated with the mut_diff command",
                                   required=True, metavar="FILE", type=utility.check_in_file)
     dendogram_parser.add_argument("-mr", "--mutation_rates", help="A csv file with two colums containing the marker"
-                                                                  " name and mutation rate of each Y-STR",
+                                                                  " name and mutation rate of each Y-STR, or a "
+                                                                  "panel file (columns Marker and Rate)",
                                   metavar="FILE", type=utility.check_in_file)
     dendogram_parser.add_argument("-o", "--outdir", help="Output directory for all files",
                                   required=True, metavar="PATH",
@@ -344,7 +345,8 @@ def add_all_parser(subparsers):
                                  "often 0 dendograms can look a bit strange. (default = 0.1)", default=0.1,
                             metavar="FLOAT(OPTIONAL)", type=float)
     all_parser.add_argument("-mr", "--mutation_rates", help="A csv file with two colums containing the marker name and"
-                                                            " mutation rate of each Y-STR",
+                                                            " mutation rate of each Y-STR, or a panel file "
+                                                            "(columns Marker and Rate)",
                             metavar="FILE(OPTIONAL)", type=utility.check_in_file)
 
     all_parser.add_argument("-mm", "--minimum_mutations",
@@ -373,7 +375,8 @@ def add_predict_parser(subparsers):
                                 help="Mutation rate file with one row per marker and columns Marker, Copies "
                                      "(optional, default 1) and Prob_0, Prob_1, Prob_2 (probability of no, a one-step "
                                      "and a two-step mutation of the whole marker; see "
-                                     "examples/Mutation_rates_for_simulations). The generational distance is "
+                                     "examples/Mutation_rates_for_simulations), or a panel file with columns Marker, "
+                                     "Copies, Rate and Two_step_percent (optional, default 3). The generational distance is "
                                      "calculated exactly from these rates. Missing values in the input file are left "
                                      "out of the calculation.",
                                 metavar="FILE", type=utility.check_in_file, required=True)

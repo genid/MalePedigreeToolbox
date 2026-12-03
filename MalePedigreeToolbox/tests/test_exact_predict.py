@@ -63,6 +63,25 @@ class TestReadRates(TestCase):
         self.assertAlmostEqual(p2 / (p1 + p2), 0.06)  # two-step share kept
         np.testing.assert_allclose(rates["DYS19"], [(0.99, 0.0097, 0.0003)])  # single copy unchanged
 
+    def test_panel_layout_matches_probability_layout(self):
+        # a panel (total rate + two-step percent) of the shipped RMplex kit gives the same per-copy rates
+        from pathlib import Path
+        kit = Path(__file__).parents[2] / "examples" / "Mutation_rates_for_simulations" / "rates_RMplex_2stepmodel.xlsx"
+        probs = pd.read_excel(kit)
+        rate = 1 - probs.Prob_0
+        panel = pd.DataFrame({"Marker": probs.Marker, "Copies": probs.Copies, "Rate": rate,
+                              "Two_step_percent": probs.Prob_2 / rate * 100})
+        expected, got = exact_predict.read_rates(kit), self.read(panel)
+        self.assertEqual(expected.keys(), got.keys())
+        for marker in expected:
+            np.testing.assert_allclose(got[marker], expected[marker], rtol=1e-6)
+
+    def test_panel_default_two_step_percent(self):
+        rates = self.read(pd.DataFrame({"Marker": ["M1", "M2"], "Copies": [1, 1], "Rate": [0.01, 0.01],
+                                        "Two_step_percent": [np.nan, 10]}))
+        np.testing.assert_allclose(rates["M1"], [(0.99, 0.0097, 0.0003)])
+        np.testing.assert_allclose(rates["M2"], [(0.99, 0.009, 0.001)])
+
     def test_old_per_copy_layout_is_used_as_is(self):
         rates = self.read(pd.DataFrame({"Marker": ["M_a", "M_b"], "Prob_0": [0.99, 0.99], "Prob_1": [0.01, 0.01],
                                         "Prob_2": [0.0, 0.0]}))

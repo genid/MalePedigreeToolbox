@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import logging
 from math import log10
+import csv
 import os
 import warnings
 from typing import List, Tuple, TYPE_CHECKING, Union, Dict
@@ -165,13 +166,23 @@ def get_weight(
 def read_marker_rate_file(
     file: Path
 ) -> Dict[str, float]:
-    """Read a marker rate file in order to weight the number of mutations of all alleles"""
+    """Read a marker rate file in order to weight the number of mutations of all alleles.
+
+    Either 2 columns (marker, rate) or a file with Marker and Rate columns among others (a panel file).
+    """
     rate_dict = {}
-    with open(file) as f:
-        f.readline()  # ignore the header
-        for line in f:
+    with open(file, newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader, [])
+        named = {"Marker", "Rate"} <= set(header)
+        for line in reader:
+            if not any(line):
+                continue
             try:
-                marker, rate = line.strip().split(",")
+                if named:
+                    marker, rate = line[header.index("Marker")], line[header.index("Rate")]
+                else:
+                    marker, rate = line
                 rate = float(rate)
             except Exception:
                 LOG.error("Failed to read marker rates file. The format of the file is not as expected. The file needs"

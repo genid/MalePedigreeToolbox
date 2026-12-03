@@ -53,6 +53,8 @@ def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
     probabilities of no, a one-step and a two-step mutation of the whole marker per meiosis. As in MatchY, the
     all-copy rate mu is converted to a per-copy rate 1 - (1 - mu) ** (1 / copies); the two-step share is kept.
     Old layout: one row per copy (<marker>_a, <marker>_b, ...) holding per-copy probabilities; read as is.
+    Panel layout: columns Marker, Copies, Rate (total rate of the marker) and optionally Two_step_percent (share of
+    mutations that are two-step, default DEFAULT_TWO_STEP_PERCENT); converted to Prob_0/1/2 first.
     """
     if path.suffix in (".xlsx", ".xls"):
         df = pd.read_excel(path)
@@ -60,6 +62,8 @@ def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
         df = pd.read_csv(path)
     else:
         raise utility.MalePedigreeToolboxError("Mutation rate file has to be .xlsx/.xls or .csv")
+    if "Rate" in df.columns and "Prob_0" not in df.columns:
+        df = panel_to_probabilities(df)
     missing = {"Marker", "Prob_0", "Prob_1", "Prob_2"} - set(df.columns)
     if missing:
         raise utility.MalePedigreeToolboxError(f"Mutation rate file misses the column(s) {', '.join(sorted(missing))}")
@@ -85,6 +89,20 @@ def read_rates(path: Path) -> Dict[str, List[Tuple[float, float, float]]]:
             raise utility.MalePedigreeToolboxError(f"Marker {row.Marker} is listed more than once")
         rates[str(row.Marker)] = [per_copy_probabilities(*probs, int(copies))] * int(copies)
     return rates
+
+
+DEFAULT_TWO_STEP_PERCENT = 3.0  # as in MatchY
+
+
+def panel_to_probabilities(df: pd.DataFrame) -> pd.DataFrame:
+    """Panel layout (Marker, Copies, Rate, Two_step_percent) -> Prob_0/1/2 of the whole marker."""
+    percent = df["Two_step_percent"] if "Two_step_percent" in df.columns else pd.Series(np.nan, index=df.index)
+    share = percent.fillna(DEFAULT_TWO_STEP_PERCENT).astype(float) / 100
+    rate = df["Rate"].astype(float)
+    if ((rate < 0) | (rate > 1)).any() or ((share < 0) | (share > 1)).any():
+        raise utility.MalePedigreeToolboxError("Panel rates must be between 0 and 1 and two-step percentages between "
+                                               "0 and 100")
+    return df.assign(Prob_0=1 - rate, Prob_1=rate * (1 - share), Prob_2=rate * share)
 
 
 def per_copy_probabilities(p0: float, p1: float, p2: float, copies: int) -> Tuple[float, float, float]:
