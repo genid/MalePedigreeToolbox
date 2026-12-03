@@ -35,7 +35,7 @@ PAGES = [  # (subcommand, title, icon)
     ("pedigree_mutation", "Pedigree mutations", "family_restroom"),
     ("dendrograms", "Dendrograms", "schema"),
     ("prediction", "Generational distance", "timeline"),
-    ("viewer", "Dendrogram viewer", "zoom_in"),  # not a command: opens earlier dendrogram results
+    ("results", "Open results", "folder_open"),  # not a command: browse an earlier output folder
     ("panels", "Panels", "inventory_2"),  # not a command: the panel editor
 ]
 TREE_SUFFIX = "_dendrogram.json"
@@ -280,47 +280,55 @@ def command_form(subcommand: str, sub: argparse.ArgumentParser, description: str
             if not files:
                 ui.label("No output files were written.").classes("text-grey-7")
                 return
-            ui.label(f"Results ({len(files)} files)").classes("text-h6")
-            with ui.row().classes("items-center"):
-                for path in files:
-                    if path.name in NEXT_STEP:
-                        page, option = NEXT_STEP[path.name]
-                        ui.button(f"Use {path.name} in {PAGE_TITLES[page]}", icon="arrow_forward",
-                                  on_click=lambda p=path, pg=page, o=option: (shared.__setitem__(o, str(p)), go(pg))) \
-                            .props("outline no-caps")
-            with ui.splitter(value=32).classes("w-full border rounded") as splitter:
-                with splitter.before:
-                    file_list = ui.list().props("dense separator").classes("w-full")
-                with splitter.after:
-                    preview = ui.column().classes("w-full p-2")
-
-            def select(path: Path):
-                preview.clear()
-                with preview:
-                    show_file(path)
-                for item, item_path in items:
-                    item.props(remove="active") if item_path != path else item.props("active")
-
-            items = []
-            with file_list:
-                for path in files:
-                    with ui.item(on_click=lambda p=path: select(p)).props("clickable active-class=mpt-active") \
-                            as item:
-                        with ui.item_section().props("avatar"):
-                            ui.icon(file_icon(path), color="primary")
-                        with ui.item_section():
-                            ui.item_label(path.name).classes("text-sm break-all")
-                            if path.parent != outdir:
-                                ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
-                    items.append((item, path))
-            select(next((p for p in files if p.name.endswith(TREE_SUFFIX)), files[0]))
+            file_browser(files, outdir, shared, go)
 
     run_button.on_click(start)
 
 
+def file_browser(files: list, outdir: Path, shared: dict, go):
+    """Result files: hand-over buttons, a file list and a preview of the selected file."""
+    ui.label(f"Results ({len(files)} files)").classes("text-h6")
+    with ui.row().classes("items-center"):
+        for path in files:
+            if path.name in NEXT_STEP:
+                page, option = NEXT_STEP[path.name]
+                ui.button(f"Use {path.name} in {PAGE_TITLES[page]}", icon="arrow_forward",
+                          on_click=lambda p=path, pg=page, o=option: (shared.__setitem__(o, str(p)), go(pg))) \
+                    .props("outline no-caps")
+    if len(files) == 1:  # nothing to choose from: use the full width for the preview
+        show_file(files[0])
+        return
+    with ui.splitter(value=25).classes("w-full border rounded") as splitter:
+        with splitter.before:
+            file_list = ui.list().props("dense separator").classes("w-full")
+        with splitter.after:
+            preview = ui.column().classes("w-full p-2")
+
+    def select(path: Path):
+        preview.clear()
+        with preview:
+            show_file(path)
+        for item, item_path in items:
+            item.props(remove="active") if item_path != path else item.props("active")
+
+    items = []
+    with file_list:
+        for path in files:
+            with ui.item(on_click=lambda p=path: select(p)).props("clickable active-class=mpt-active") \
+                    as item:
+                with ui.item_section().props("avatar"):
+                    ui.icon(file_icon(path), color="primary")
+                with ui.item_section():
+                    ui.item_label(path.name).classes("text-sm break-all")
+                    if path.parent != outdir:
+                        ui.item_label(str(path.parent.relative_to(outdir))).props("caption")
+            items.append((item, path))
+    select(next((p for p in files if p.name.endswith(TREE_SUFFIX)), files[0]))
+
+
 def file_icon(path: Path) -> str:
     if path.name.endswith(TREE_SUFFIX):
-        return "zoom_in"
+        return "insights"
     suffix = path.suffix.lower()
     if suffix in TABLE_SUFFIXES:
         return "table_chart"
@@ -361,34 +369,27 @@ def show_file(path: Path):
         ui.label(f"Could not show this file: {e}").classes("text-negative")
 
 
-def viewer_page(container, shared: dict):
-    """Open the dendrograms of an earlier Dendrograms or Full analysis output folder."""
+def results_page(container, shared: dict, go):
+    """Browse the files of an earlier output folder with the same previews as after a run."""
     with container:
-        ui.label("Open the dendrograms of an earlier Dendrograms or Full analysis run.").classes("text-body2 opacity-80")
+        ui.label("Open the results of an earlier run: tables, figures and the dendrogram viewer.").classes("text-body2 opacity-80")
         with ui.row().classes("w-full items-center no-wrap"):
-            folder = ui.input("Output folder of that run", value=shared.get("outdir")).classes("grow") \
-                .props("clearable")
+            folder = ui.input("Output folder", value=shared.get("outdir")).classes("grow").props("clearable")
             ui.button(icon="folder_open", on_click=lambda: pick_path(folder, True)).props("flat round") \
                 .tooltip("Browse")
-        pedigree = ui.select({}, label="Pedigree", with_input=True, on_change=lambda e: show(e.value)).classes("w-72")
         area = ui.column().classes("w-full")
 
     def scan():
-        path = Path(folder.value or "")
-        trees = sorted(path.rglob(f"*{TREE_SUFFIX}")) if folder.value and path.is_dir() else []
-        pedigree.set_options({str(t): t.name[:-len(TREE_SUFFIX)] for t in trees})
-        pedigree.value = str(trees[0]) if trees else None
-        if folder.value and not trees:
-            area.clear()
-            with area:
-                ui.label("No dendrograms found here. Run Dendrograms or Full analysis first (dendrograms made "
-                         "before version 2.0 cannot be opened).").classes("text-grey-7")
-
-    def show(tree):
         area.clear()
-        if tree:
-            with area:
-                dendrogram_viewer(Path(tree))
+        path = Path(folder.value or "")
+        if not folder.value or not path.is_dir():
+            return
+        files = sorted(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() != ".log")
+        with area:
+            if files:
+                file_browser(files, path, shared, go)
+            else:
+                ui.label("No result files in this folder.").classes("text-grey-7")
 
     folder.on_value_change(lambda _: scan())
     scan()
@@ -436,8 +437,8 @@ def root():
             ui.label(title).classes("text-h5")
         if subcommand == "panels":
             panels.panels_page(content, panels_changed)
-        elif subcommand == "viewer":
-            viewer_page(content, shared)
+        elif subcommand == "results":
+            results_page(content, shared, go)
         else:
             sub, description = parsers[subcommand]
             with content:
