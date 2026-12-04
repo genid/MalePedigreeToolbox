@@ -1,3 +1,10 @@
+## Male Pedigree Toolbox 2.0.1
+
+### Fixed
+- **Windows: the desktop app did not start.** The window crashed while loading its icon. The release builds now also
+  start the desktop app in its own window on Windows and macOS to check it stays running.
+- **Smaller command-line downloads.** The command-line program no longer contains the desktop app.
+
 ## Male Pedigree Toolbox 2.0.0
 
 ### Downloads
