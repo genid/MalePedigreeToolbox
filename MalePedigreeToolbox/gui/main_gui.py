@@ -520,7 +520,8 @@ def mpt_gui(arguments=None):
             print("pywebview is not installed; opening in the web browser instead.")
             native = False
     app.add_static_files("/mpt-assets", ASSETS)
-    app.native.start_args["icon"] = str(ASSETS / "icon.png")  # window icon on Linux/macOS; Windows uses the .ico
+    # window icon; on Windows pywebview loads it with System.Drawing.Icon, which only accepts .ico (a PNG crashes it)
+    app.native.start_args["icon"] = str(ASSETS / ("icon.ico" if sys.platform == "win32" else "icon.png"))
     ui.run(root, title="Male Pedigree Toolbox", native=native, window_size=(1280, 860) if native else None,
            port=args.port, reload=False, show=not args.no_show, show_welcome_message=not native, favicon=ASSETS / "icon.ico")
 
