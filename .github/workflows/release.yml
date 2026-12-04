@@ -93,6 +93,25 @@ jobs:
             -r MalePedigreeToolbox/default_panels/RMplex.csv -o smoke -n smoke
           test -s smoke/meiotic_distance/smoke_meiotic_distance.csv
 
+      # The desktop app in its own window: it must still be running after 45 s and serve its page
+      - name: Test the app window
+        if: matrix.name != 'linux'
+        run: |
+          if [ "${{ matrix.name }}" = windows ]; then APP=dist/MalePedigreeToolbox/MalePedigreeToolbox.exe
+          else APP=dist/MalePedigreeToolbox.app/Contents/MacOS/MalePedigreeToolbox; fi
+          "$APP" --port 8765 > app_output.txt 2>&1 &
+          PID=$!
+          sleep 45
+          if ! kill -0 $PID 2>/dev/null; then
+            echo "The app stopped:"; cat app_output.txt
+            if [ "${{ matrix.name }}" = windows ]; then
+              powershell -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Where-Object { \$_.Message -like '*MalePedigree*' } | Format-List Message"
+            fi
+            exit 1
+          fi
+          curl -sf http://127.0.0.1:8765 > /dev/null && echo "The app is running and serves its page"
+          kill $PID || true
+
       - name: Package (Windows)
         if: matrix.name == 'windows'
         shell: pwsh
