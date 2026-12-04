@@ -21,12 +21,17 @@ datas = [(ASSETS, "MalePedigreeToolbox/gui/assets"),
 if graphviz_dir and sys.platform != "darwin":  # macOS: copied in after the build (ditto), see release.yml
     datas.append((graphviz_dir, "graphviz"))
 hidden = ["sklearn.neighbors._partition_nodes"] + collect_submodules("MalePedigreeToolbox")
+cli_hidden = [m for m in hidden if ".gui" not in m]
+# the command line needs none of the desktop app (NiceGUI, pywebview, Qt): leaving them out makes it much smaller
+CLI_EXCLUDES = ["MalePedigreeToolbox.gui", "nicegui", "webview", "PyQt6", "PyQt5", "PySide6", "qtpy", "fastapi",
+                "uvicorn", "starlette", "clr", "pythonnet", "objc", "AppKit", "WebKit"]
 icon = os.path.join(ASSETS, "icon.ico" if sys.platform == "win32" else "icon.png")
 
 
-def build(entry, name, windowed, extra_datas=()):
+def build(entry, name, windowed, extra_datas=(), hiddenimports=hidden, excludes=()):
     a = Analysis([os.path.join(SPECPATH, entry)], pathex=[ROOT], datas=datas + list(extra_datas),
-                 hiddenimports=hidden, excludes=["MalePedigreeToolbox.MPT_Newick_update"], noarchive=False)
+                 hiddenimports=hiddenimports, excludes=["MalePedigreeToolbox.MPT_Newick_update", *excludes],
+                 noarchive=False)
     exe = EXE(PYZ(a.pure), a.scripts, [], exclude_binaries=True, name=name, console=not windowed, icon=icon,
               upx=False)
     return COLLECT(exe, a.binaries, a.datas, name=name, upx=False)
@@ -34,7 +39,7 @@ def build(entry, name, windowed, extra_datas=()):
 
 app = build("entry_gui.py", "MalePedigreeToolbox", windowed=True,
             extra_datas=collect_data_files("nicegui") + collect_data_files("webview"))
-cli = build("entry_cli.py", "mpt", windowed=False)
+cli = build("entry_cli.py", "mpt", windowed=False, hiddenimports=cli_hidden, excludes=CLI_EXCLUDES)
 if sys.platform == "darwin":
     BUNDLE(app, name="MalePedigreeToolbox.app", icon=icon, bundle_identifier="nl.erasmusmc.malepedigreetoolbox",
            info_plist={"NSHighResolutionCapable": True})
