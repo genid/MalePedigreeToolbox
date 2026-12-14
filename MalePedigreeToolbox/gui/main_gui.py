@@ -523,7 +523,7 @@ def mpt_gui(arguments=None):
     # window icon; on Windows pywebview loads it with System.Drawing.Icon, which only accepts .ico (a PNG crashes it)
     app.native.start_args["icon"] = str(ASSETS / ("icon.ico" if sys.platform == "win32" else "icon.png"))
     ui.run(root, title="Male Pedigree Toolbox", native=native, window_size=(1280, 860) if native else None,
-           port=args.port, reload=False, show=not args.no_show, show_welcome_message=not native, favicon=ASSETS / "icon.ico")
+           host="127.0.0.1", port=args.port, reload=False, show=not args.no_show, show_welcome_message=not native, favicon=ASSETS / "icon.ico")
 
 
 if __name__ in {"__main__", "__mp_main__"}:
