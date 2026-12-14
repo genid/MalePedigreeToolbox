@@ -8,3 +8,4 @@ openpyxl>=3.0.9
 graphviz>=0.18.2
 nicegui>=4.0
 pywebview>=5.0
+pillow>=13.0
