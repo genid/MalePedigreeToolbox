@@ -1,3 +1,18 @@
+## Male Pedigree Toolbox 2.0.2
+
+### Security
+- **Browser mode is only reachable from your own computer.** `mpt_gui --browser` (and the fallback when the app
+  window cannot open) used to accept connections from the whole network.
+- **Dendrogram file names** are cleaned of path characters, like their folder already was, so a pedigree name in
+  the input file can no longer write files outside the output folder.
+- **Pillow 13 or newer** is required.
+- **Release builds**: only the step that creates the release may write to the repository, and the AppImage tool is a
+  fixed, checksum-verified version.
+
+### Fixed
+- **Sharper app icon** on Windows (taskbar, Start menu, desktop), with a transparent background. At small sizes the
+  icon shows only the toolbox with the Y.
+
 ## Male Pedigree Toolbox 2.0.1
 
 ### Fixed
