@@ -65,6 +65,18 @@ class Test(TestCase):
                 self.assertEqual(values[1], expected[0])
                 self.assertEqual(values[2], expected[1])
 
+    def test_dendrogram_names_stay_in_outdir(self):
+        # a pedigree name such as ../../../../x must not write files outside the output folder
+        work = TEMP_OUT_DIR / "test_outdir" / "escape"  # removed again by tearDown
+        output_dir = work / "a" / "b" / "out"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        in_file = work / "fo.csv"
+        in_file.write_text((TEST_FILE_DIR / "expected_fo.csv").read_text().replace("Draulans", "../../../../x"))
+        run_command(f'mpt -f -ll silent dendrograms -fm "{in_file}" -o "{output_dir}"')
+        escaped = [f for f in work.rglob("*_dendrogram*") if output_dir not in f.parents]
+        self.assertEqual(escaped, [], "dendrogram files written outside the output folder")
+        self.assertTrue((output_dir / "dendrograms" / "........x" / "........x_dendrogram.pdf").exists())
+
     def test_predict_pedigrees(self):
         output_dir = TEMP_OUT_DIR / 'test_outdir'
         command = f'mpt -f -ll silent dendrograms -c opt -fm "{TEST_FILE_DIR / "expected_fo.csv"}" ' \

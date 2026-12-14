@@ -300,6 +300,7 @@ def draw_dendrogram(
     newick: bool = False
 ):
     """Draws the dendograms"""
+    file_name = utility.sanitize_string(pedigree_name)  # the pedigree name comes from the input file
     # wider for more men so every name stays readable when zooming into the PDF
     fig = plt.figure(num=1, clear=True, figsize=(max(6.4, 0.15 * len(names)), 6))
     dists = squareform(dist_mat)
@@ -330,13 +331,13 @@ def draw_dendrogram(
                                    above_threshold_color='k', leaf_font_size=7)
 
     plt.title(f"Pedigree {pedigree_name}")
-    out_path = outdir / f"{pedigree_name}_dendrogram.pdf"
+    out_path = outdir / f"{file_name}_dendrogram.pdf"
     plt.tight_layout()
     fig.savefig(out_path)
 
     if newick:
         newick_str = linkage_to_newick(linkage_matrix, names)
-        newick_path = outdir / f"{pedigree_name}_dendrogram.nwk"
+        newick_path = outdir / f"{file_name}_dendrogram.nwk"
         with open(newick_path, "w") as f:
             f.write(newick_str + "\n")
         LOG.debug(f"Written Newick file for {pedigree_name}")
@@ -363,7 +364,7 @@ def draw_dendrogram(
             cluster_nr += 1
             cluster_info = f"cluster {cluster_nr}:\n{leave_order[index]}\n"
     all_cluster_info.append(cluster_info)
-    with open(outdir / f"{pedigree_name}_dendrogram_clusters.txt", "w") as f:
+    with open(outdir / f"{file_name}_dendrogram_clusters.txt", "w") as f:
         f.write(''.join(all_cluster_info))
 
     # tree and clusters for the interactive viewer of the GUI
@@ -372,7 +373,7 @@ def draw_dendrogram(
         if index == 0 or color != leave_colors[index - 1]:
             cluster_nr += 1
         cluster_of[leave_order[index]] = cluster_nr
-    with open(outdir / f"{pedigree_name}_dendrogram.json", "w") as f:
+    with open(outdir / f"{file_name}_dendrogram.json", "w") as f:
         json.dump({"pedigree": pedigree_name, "names": list(names), "linkage": linkage_matrix.tolist(),
                    "clusters": cluster_of}, f)
 
